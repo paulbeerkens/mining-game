@@ -10,22 +10,93 @@ Open **http://127.0.0.1:8000/**. No packages or build step are required.
 Set the speed slider to 1 mph and incline to 0%. Choose **Prices** beside
 the balance to compare full shop prices and chest overflow payments.
 
-### Build your first sales route
+### First walk through Power II
 
-1. The coal mine at B5 feeds the chest at C5 directly. After five coal,
-   overflow earns $0.0001 per item. At 1,550 m (about 58 minutes) spend
-   $0.015 on an eastbound wooden belt at D5.
-2. Leave the belt in place while the chest keeps selling overflow. One
-   item waits on the belt. At 5,060 m total (about 3 hours 9 minutes),
-   place a $0.035 shop at E5. The waiting coal sells immediately for $0.001.
-3. Select **Inspect** and tap a building to see its progress, sales,
-   upgrade cost or throughput. A second chest costs $0.005. Unlocking
-   iron costs $0.327. With this route and no other spending, you can unlock
-   it at 8,275 m total (about two hours after the coal shop).
-4. After unlocking iron, build a chest at J3 at 8,325 m, a southbound
-   wooden belt at J4 at 8,465 m and a shop at J5 at 8,755 m.
+One slot starts assigned to the coal mine. Double-click or double-tap a
+machine or belt to switch power, even with a construction tool selected.
+Move and Dismantle keep their editing actions. You can also select a unit
+and press **P** or use the large power button in the inspector.
+Transferring your only slot pauses the previous unit, including its partial
+work. Chests and shops are passive. A lab can receive supplies without power.
 
-For a quick test, use **Debug funds** and **+32.8 ft**.
+This route uses 1 mph, level ground, no upgrades and no manual chest sales.
+Stop between steps to rearrange buildings without advancing the simulation.
+Times are cumulative, rounded to the nearest minute.
+
+| Distance | Time | What to do |
+|---:|---:|---|
+| 0 m | 0:00 | Leave the coal mine at E2 powered. |
+| 1,000 m | 0:37 | E3 fills with 100 coal. Overflow pays $0.0001 per coal. |
+| 2,500 m | 1:33 | Place a $0.015 eastbound wooden belt at F3. Keep mining. |
+| 6,000 m | 3:44 | Buy a $0.035 shop at G3. Switch power to F3. |
+| 6,500 m | 4:02 | After 100 sales, move the shop to H3. Select **Lab** ($0.050) and click G3. Choose **Research → Iron mining** and power E2. |
+| 7,500 m | 4:40 | Power F3 to deliver 100 coal to the lab. |
+| 8,000 m | 4:58 | Power G3. Iron mining takes 3,219 research meters. |
+| 11,219 m | 6:58 | Iron at J2 unlocks. Build a chest at J3 and a southbound belt at J4. Move the lab to J5, choose **Power II** and power J2. |
+| 11,719 m | 7:17 | Power J4 to deliver 50 iron ore. |
+| 11,969 m | 7:26 | Power the lab to earn 402 research meters. |
+| 12,371 m | 7:41 | Power II completes. Release the lab slot and power two units at once. |
+
+The teal mine at B5 is copper. Inspect it for the required research.
+**Debug funds**, **Power slots** and **+32.8 ft** can speed up testing.
+
+### When the map turns red
+
+After roughly a minute of walking without any factory progress, the terrain
+turns red and a message above the map suggests what to check. A single
+working line keeps the normal background, even between finished items.
+Stopping, disconnecting, losing fresh pad data or resuming work clears the
+warning. Changing the layout or switching power gives you another minute.
+
+### Power and research
+
+- Connected belts share a single assignment. Click any belt to see the
+  connected route. The oldest belt carries the lightning badge. When a
+  route splits, the badge section keeps power. Merging powered routes frees a slot.
+- The power bar shows assignments even while stopped. Click a name to inspect
+  it or × to release it. An amber border means a slot is available. When all
+  multiple slots are occupied, choose a unit to replace or cancel.
+- The debug slot override is temporary. Reducing capacity releases the newest
+  assignments first. **Reset to research capacity** restores the earned limit.
+- Research unlocks up to eight simultaneous slots. Each conveyor tier requires
+  its own technology. Chests, forges and labs expand from 100 to 250 without
+  research. Later upgrades require chest or shared forge and lab research.
+  Pay for upgrades per building.
+
+### Supply the lab with one power slot
+
+Collect coal in a chest at E3, place the lab at F3, select
+**Iron mining**, then transfer power to the lab. On your next walk the lab
+draws coal directly from the chest. No belt or second power slot is needed.
+
+A powered, supplied lab earns one research meter per production metre,
+including the incline bonus. Materials are consumed gradually as you walk.
+For iron mining, each 32.19 research meters consumes one coal. With 22 coal
+you can reach 22% (708.18 meters), then resume when more coal arrives.
+Projects with multiple ingredients need some of each to begin. The ingredient
+covering the smallest share limits progress. The inspector shows materials
+used and the percentage reachable with current supplies. Switching projects
+or ending a walk preserves progress.
+
+The flask fills as research progresses and shows a percentage. **IDLE**
+means no project is selected. An empty **0%** flask means the selected
+project has no progress. A red **!** means no matching supplies are
+available. An amber **!** means more supplies or a free material slot
+is needed. The fill level stays visible when research pauses.
+
+The tile shows two material counts, such as **71 C** and **10 Fe**.
+Each type has its own 100-item buffer. Inspect the lab to see exact stock,
+nearby supplies and progress. **Sell material** clears one type at overflow
+prices. Powered belts can deliver even when the lab is off. Full buffers sell
+surplus at 10% of shop value. A third type waits on its belt.
+
+Only edge-adjacent chests supply the powered lab. It draws the selected
+ingredients up to the amount needed or the buffer limit. For example, a
+250-bar project can use 100 bars inside the lab and 150 in nearby chests.
+As bars are used, the lab draws replacements from the chests. Powered
+belts can refill it too. Research pauses only when a needed ingredient
+runs out or power or walking stops. Moving the lab keeps its progress.
+Dismantling loses unfinished work and inventory.
 
 Select a chest and choose **Empty chest** to sell its contents in one
 transaction at the displayed overflow value. Each chest remembers its
@@ -34,7 +105,7 @@ first item type, even when drained by a belt. Other materials wait.
 can enter immediately and set the new type. Older mixed inventories can
 still be emptied at their respective overflow prices.
 
-Use **R** or **Rotate** to turn a belt. An outward belt draws from the
+Hover over a placed belt and press **R** to turn it clockwise. With **Belt** selected, use **Rotate** to set the direction for new belts. An outward belt draws from the
 chest immediately behind it. Each belt holds one item, shown in five positions at 20% intervals.
 It stops at the end if the next tile cannot accept that item. Placing a receiver immediately transfers blocked cargo, even while stationary. Belts can
 turn, feed another chest or deliver to a shop. Mines prefer an adjacent
@@ -44,47 +115,65 @@ Choose **Move** or press **M**, select a belt, chest, forge or shop, then select
 an empty square. Moving is free and preserves chest contents, upgrades,
 belt direction and sales history. Moving a belt discards its cargo without
 payment and resets its progress. Select the source again or
-press **Esc** to cancel. Mines stay fixed.
+press **Esc** to cancel. Mines and the gold warehouse stay fixed.
 
-**Dismantle** immediately removes the selected building unless it is a mine. It refunds 90% of the base and upgrade costs
+**Dismantle** immediately removes the selected building unless it is a mine or the warehouse. It refunds 90% of the base and upgrade costs
 and discards any inventory on that square. Rotating an
 existing belt preserves its tier and cargo. Use **Debug funds** on the board or in the simulator to add $0.001, $0.01, $1 or $10.
 **Reset inventory** permanently removes both save slots for the active
 factory and starts a new walk with zero funds, the coal mine, a single
-empty chest beside it and the locked iron mine. All upgrades, items and
-sales history are lost. The simulator returns to zero speed and incline.
-A physical pad stays connected and keeps running. Version 4 starts with new factory.save4-0 and factory.save4-1
-files. The old default saves are untouched.
+empty chest beside it and locked iron and copper mines. All upgrades, gold,
+research, items and sales history are lost. The simulator returns to zero
+speed and incline. A physical pad stays connected and keeps running.
+Version 5 uses factory.save5-0 and factory.save5-1. Linux ignores older
+saves and leaves them in place. The board removes obsolete slots.
 
-### Forge iron bars
+### Processing and gold
 
-With both starting shops running at 1 mph and 0% incline, the $1.455
-forge becomes affordable at 13,570 m, about three hours after the iron
-shop. Save another $0.090 for six wooden belts before rerouting both lines.
+A forge costs $1.455. To share coal without crossing conveyors, move the
+shop and lab out of the way and use these two routes.
 
-1. Place the forge at G5. Move the E5 shop to G7 and the J5 shop to a spare square.
-2. Point belts at E5 and F5 east toward G5. Point belts at J5, I5 and H5 west.
-   Keep the existing D5 and J4 belts. Both lines now feed the forge.
-3. Point a belt at G6 south to sell bars at G7 for $0.005 each.
-   For storage instead, place a chest at G6 in place of the belt.
+- **Iron** — place a forge at H3. Point F3 and G3 east from the E3 coal
+  chest and I3 west from the J3 iron chest. Place an output chest at H4
+  or point a belt south at H4 into a shop at H5.
+- **Copper** — place a second forge at E5 and choose the copper bar recipe.
+  Point E4 south from the E3 coal chest. Put a chest at C5 beside the copper
+  mine and point D5 east into the forge. Collect bars at E6.
 
-The forge starts with space for 100 iron ore (Fe) and 100 coal (C).
-Inspect the forge to expand both limits together to 250, 500, 1,000,
-2,500, 5,000 and 10,000 each. Upgrades cost the same as the corresponding
-chest expansions. The tile shortens
-large counts (1.2k Fe for 1,200 ore). Inspect it for exact quantities.
-Each bar takes one of each ingredient and 10 production metres.
-A finished bar goes to an adjacent compatible chest first, then an outward
-belt. A full bar chest sells overflow for $0.0005 per bar. With no available
-output, the forge holds one finished bar and pauses production. Incoming
-ore and coal keep accumulating up to their separate limits. Surplus sells
-for 10% of the raw shop price, even while production is blocked.
+A belt pointing into the side of another forms a visible bend. Its slats
+and cargo follow the turn. Side-by-side parallel belts stay separate.
+
+Every chest distributes its stock clockwise across available outward belts.
+It remembers the next direction even when empty or after reloading. Blocked
+and unpowered belts are skipped. The chest stays passive. Each independent
+route still needs its own power slot. Alternate between filling buffers and
+running machines if slots are limited.
+
+Each processor takes 10 production metres per batch. Unpowered machines
+accept ingredients from powered belts. Finished items go to a compatible
+adjacent chest first, then to a powered outward conveyor. Blocked machines
+hold one finished item and pause. Surplus inputs sell at 10% of shop value.
+Inspect a forge or factory and select **Recipe** between batches.
+
+| Building | Inputs | Output |
+|---|---|---|
+| Forge | Coal + iron ore | Iron bar |
+| Forge | Coal + copper ore | Copper bar |
+| Steel furnace | 2 iron bars + 2 coal | Steel bar |
+| Factory | 2 iron bars | Gear |
+| Factory | Copper bar | Copper wire |
+| Factory | 2 steel bars + 2 gears + 2 wire | Motor |
+
+Use **Prices** to compare every product. Gold is only purchased. Inspect
+the warehouse at L7 or click the gold counter. Buy one, ten or the maximum
+affordable number of bars at $10 each. Deposits are permanent. Filling all
+1,000 spaces wins the game and you can continue playing.
 
 ### Production and prices
 
 Each mine starts at one item per 10 production metres. Depth increases by
 one metre per extracted item. A wooden belt moves one item per 5 production
-metres. Iron, steel and advanced steel belts run at 3×, 8× and 24×
+metres. Iron, steel and titanium belts run at 3×, 8× and 24×
 the wooden rate. Mine levels start at 1×, 1.5× and 2× and reach 24×
 at level 10. The browser shows potential throughput at
 the current pace. Blocked belts still show this capacity. Actual deliveries depend on supply and downstream space.
@@ -96,7 +185,7 @@ Only new distance advances production. Incline is capped at 9%.
 
 Full chests automatically sell surplus for 10% of the shop price.
 Coal sells for $0.001 at a shop and iron ore for $0.002. The first
-chest expansion costs $0.025 for 10 slots. Later levels reach 10,000 slots.
+chest expansion costs $0.50 for 250 slots. Later levels reach 10,000 slots.
 
 The dashboard shows mph and feet, switching distances above 100 ft to
 miles with three decimal places. The simulator button adds 10 metres
@@ -129,7 +218,7 @@ Replay starts at server launch. Open or refresh the page promptly. Omit
 `--rate 10` for real time. Each JSONL row contains elapsed milliseconds
 `t_ms` and a hex string `hex` for one FTMS Treadmill Data notification.
 The neighboring walk-sample.jsonl is stationary. The longer walk.jsonl
-credits 81 m from a 353 m baseline and earns $0.0003 on a fresh save.
+credits 81 m from a 353 m baseline and stores eight coal on a fresh save.
 Replay ends after the last row. Restarting replays the walk again.
 
 ## XIAO ESP32-C5
@@ -154,12 +243,13 @@ The file is ignored by Git. Both modes copy it to the board in plain text.
 Connect the board by USB. The script looks for mpremote in
 `~/.venvs/xiao-c5/bin` and then on PATH. Both modes check for aioble,
 install it if missing, and replace the board's settings, game modules
-and web assets. Back up same-named files first. Game saves are left
-alone. Use `PORT=/dev/ttyACM1 ./run.sh install` for a different port.
+and web assets. Back up same-named files first. Before upload and on board startup,
+cleanup_saves.py removes only factory.save0, factory.save1, factory.save4-0
+and factory.save4-1 from the board root. Current version 5 slots are kept. Use `PORT=/dev/ttyACM1 ./run.sh install` for a different port.
 
 ### Develop over USB
 
-Run `./run.sh` and open `http://mining-game.local/` on the same network.
+Run `./run.sh`. The board prints its IP and local URL when Wi-Fi connects. Open `http://mining-game.local/` on the same network.
 To rename the board, set `HOSTNAME = 'mining-game'` in settings.py to
 another unique name without the .local suffix. The board supplies the
 name to DHCP and uses mDNS when supported. If the name does not resolve,
@@ -168,7 +258,7 @@ without replacing any previously installed startup script.
 
 ### Install for standalone operation
 
-Run `./run.sh install`. This also writes main.py to the board and resets it.
+Run `./run.sh install`. This writes main.py to the board, prints the configured local URL and resets the board.
 Once the command finishes, you can disconnect USB from Linux and use a
 power supply. The factory starts automatically on each boot. Visit
 `http://mining-game.local/` from the same network. For the current IP, check
@@ -234,6 +324,10 @@ of km/h, capped at 6.43 km/h. Confirmation still checks the original
 mph target. The maximum may fall short of 4.0 mph. The dashboard distinguishes partial
 changes from unchanged speed at timeout. Commands are never retried automatically.
 
+The board footer shows the internal chip temperature in °C. The game
+samples it every five seconds while connected to Wi-Fi. A dash means
+the firmware has no reading. The Linux simulator omits board readings.
+
 ### Checking flash usage
 
 On the board, **Check flash usage** reads file sizes on demand when
@@ -246,7 +340,8 @@ The app does not write BLE recordings or logs to the board.
 ## Extending and verifying
 
 - economy.py contains prices, upgrade tables, throughput and refund rates.
-  The iron bar recipe is active. Research gates and later recipes are planned.
+  It also defines recipes, research requirements and the warehouse goal.
+- power.py groups connected belts and reconciles assignments after edits.
 - factory.py contains RULES, the flag decoder, session logic and save format.
   Missing fields retain their previous values. A decreasing counter starts
   a new walk. The first distance after connecting earns nothing.
@@ -255,13 +350,21 @@ The app does not write BLE recordings or logs to the board.
   elapsed seconds and tail_hex. All prices and the coins balance are integers
   in $0.00001 units.
   POST /api/move accepts `{"pos":50,"dest":51,"tile":"B"}`.
-  POST /api/build accepts e.g. `{"pos":51,"tile":"E","previous":"."}`.
+  POST /api/build accepts e.g. `{"pos":29,"tile":"E","previous":"."}`.
   Positions start at zero in row-major order. Use E/S/W/N for belts,
-  B for a chest, F for a forge, $ for a shop and . to dismantle.
-  POST /api/empty takes `{"pos":50,"serial":0}` with the current
-  factory.empty_serial from the snapshot. POST /api/upgrade takes
-  `{"pos":50,"tile":"B","level":0}` with the current zero-based level.
-  Send `"locked":true` to unlock iron. POST /api/walk takes `{}`.
+  B for a chest, F for a forge, R for a lab, T for a furnace, A for a
+  factory, $ for a shop and . to dismantle.
+  POST /api/empty takes `{"pos":28,"serial":0}` with the current
+  factory.empty_serial from the snapshot. For a lab sale, also include
+  the material key as item, its current amount and the lab uid.
+  POST /api/upgrade takes
+  `{"pos":28,"tile":"B","level":0}` with the current zero-based level.
+  GET /api/catalog lists recipes, research and costs. POST /api/configure
+  takes pos, building uid and choice (project key, empty string to pause
+  research, or recipe key). POST /api/power accepts uid (the cell's unit
+  field), on (boolean) and optional replace (another unit id). Debug-only
+  POST /api/slots takes count or null to reset. POST /api/gold takes count
+  and previous (current gold bar count). POST /api/walk takes `{}`.
   In the simulator POST /api/sim accepts speed, incline, add (metres)
   and connected. POST /api/reset takes `{"confirm":true}`.
   Use application/json. Polls and actions run serially in each tab.
@@ -269,7 +372,7 @@ The app does not write BLE recordings or logs to the board.
   for layout. No external assets are needed.
 
 Local checks covered the recorded stream, rules, save recovery, in-memory
-HTTP requests and JavaScript with mock controls. Live browser and board
+HTTP requests and Chrome simulator controls. Live board
 checks remain open. Verify stationary versus stale status, walking with
 two tabs, disconnect/reconnect, refresh, purchase and power cycle. Check
 that the expanded bin survives and monitor free heap during sustained

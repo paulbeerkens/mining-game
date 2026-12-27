@@ -38,19 +38,36 @@
 </tbody>
 </table>
 </div>
-<div class="tools">
+<section id="powerBar" class="actions">
+<b id="powerCount"></b><div class="actions" id="assignments"></div>
+<button id="research">Research</button><button id="warehouse">Gold warehouse</button>
+</section>
+<dialog id="choices"><form method="dialog"><button aria-label="Close">×</button></form>
+<h2 id="choiceTitle"></h2><div id="options"></div></dialog>
+<div class="workbench">
+<div class="scene"><canvas width="1200" height="700" aria-label="12 by 7 factory grid" aria-keyshortcuts="R"></canvas></div>
+<aside class="tools" aria-label="Factory tools">
 <button id="inspect" class="active">Inspect</button>
-<button id="move" title="Move a building for free (M)" aria-keyshortcuts="M">Move (M)</button>
-<button id="belt">Belt →</button><button id="rotate" title="Rotate belt (R)">↻ Rotate</button>
-<button id="chest">Chest</button><button id="shop">Shop</button><button id="forge">Forge</button><button id="remove">Dismantle</button>
+<button id="move" title="Move a building for free (M)" aria-keyshortcuts="M">Move <kbd>M</kbd></button>
+<button id="belt">Belt →</button>
+<button id="rotate" title="Change direction for new belts" disabled>↻ Rotate</button>
+<button id="chest">Chest</button>
+<button id="shop">Shop</button>
+<button id="forge">Forge</button>
+<button id="lab">Research center</button>
+<button id="furnace">Steel furnace</button>
+<button id="factory">Factory</button>
+<button id="remove">Dismantle</button>
+</aside>
 <div id="hint"></div>
 </div>
-<div class="scene"><canvas width="1200" height="700" aria-label="12 by 7 factory grid"></canvas></div>
+<div id="stall" role="status"></div>
 <div id="error" role="alert"></div>
 <div class="inspector">
 <div><small id="location"></small><h2 id="title">Select a square</h2></div>
 <div><b id="summary"></b><meter id="gauge" min="0" hidden></meter><div id="description"></div></div>
 <div class="cell-actions">
+<button id="togglePower" hidden></button><button id="configure" hidden></button>
 <button id="buy" hidden></button>
 <button id="empty" hidden></button>
 </div>
@@ -66,6 +83,8 @@
 <section id="debug" class="panel actions funds" hidden><b>Debug funds</b>
 <button id="cash100">+$0.001</button><button id="cash1000">+$0.01</button>
 <button id="cash100000">+$1</button><button id="cash1000000">+$10</button>
+<label>Power slots <input id="slots" type="number" min="1" step="1"></label>
+<button id="resetSlots">Reset to research capacity</button>
 <button id="reset">Reset inventory</button>
 </section>
 <div id="storage" hidden>

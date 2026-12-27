@@ -88,7 +88,7 @@ ground()
 const terrain=document.createElement('canvas')
 terrain.width=1200;terrain.height=700
 terrain.getContext('2d').drawImage(canvas,0,0)
-function mine(iron,extraction){
+function mine(iron,extraction,copper=false){
   for(let j=0;j<12;j++)rock(Math.cos(j)*39,Math.sin(j)*31,15,false,true)
   box(-37,-32,74,69,'#100f0d')
   for(let j=0;j<8;j++)rock(-21+j%4*13,13+Math.floor(j/4)*10,8,iron)
@@ -96,7 +96,7 @@ function mine(iron,extraction){
     plate(x,-28,14,68,'#edb26c','#80512b','#432a20')
     plate(x-2,25,18,15,'#979284','#504942','#332a24');bolt(x+7,32)
   }
-  plate(-45,-44,90,32,'#d4c4a0',iron?'#994831':'#426670','#242521')
+  plate(-45,-44,90,32,'#d4c4a0',copper?'#318b81':iron?'#994831':'#426670','#242521')
   for(let x=-40;x<=38;x+=13){
     box(x,-41,3,25,'#191c1c99');box(x+3,-41,2,24,'#fff3d266');bolt(x+2,-37)
   }
@@ -112,7 +112,7 @@ function mine(iron,extraction){
   const glow=c.createRadialGradient(-7,-6,2,-7,-6,26)
   glow.addColorStop(0,'#ffba38bb');glow.addColorStop(1,'#ffa22200')
   disc(-7,-6,26,glow);disc(-7,-6,6,'#ffda71');box(-16,-13,18,6,'#463327')
-  label(0,57,iron?'IRON ORE':'COAL')
+  label(0,57,copper?'COPPER':iron?'IRON ORE':'COAL')
 }
 function ingot(x,y,r){
   box(x-r-1,y-r*.55-1,2*r+2,r*1.1+2,dark)
@@ -120,6 +120,8 @@ function ingot(x,y,r){
   box(x-r,y-r*.55,2*r,r*.4,'#edfaff')
   box(x-r,y-r*.15,r*.35,r*.7,'#bed6e2')
 }
+const short={iron:'Fe',coal:'C',copper:'Cu',iron_bar:'FeB',steel_bar:'St',gear:'G',
+  wire:'W',copper_bar:'CuB',motor:'M'}
 function compactCount(count){
   if(count<1000)return String(count)
   const suffix=['','k','M','B','T','Q']
@@ -131,9 +133,26 @@ function compactCount(count){
   const scale=count<10?10:1
   return Math.floor(count*scale)/scale+suffix[tier]
 }
-function forge(cell){
-  const hot=cell.coal&&cell.iron&&!cell.ready
-  plate(-41,-28,82,69,'#ac9282','#82422f','#4d2b26')
+function assembly(cell){
+  const turning=cell.powered&&cell.loaded&&!cell.ready
+  plate(-43,-37,86,76,'#9fd1d1','#376066','#183036')
+  plate(-35,-29,70,51,'#588384','#1a292c','#749899')
+  for(const [x,y,r,sign] of [[-13,0,14,1],[14,-10,10,-1]]){
+    c.save();c.translate(x,y)
+    if(turning)c.rotate(phase*sign/r)
+    for(let i=0;i<8;i++){
+      box(-3,-r-3,6,7,'#c3c9bd')
+      c.rotate(Math.PI/4)
+    }
+    disc(0,0,r,'#acb9ae');disc(0,0,r-4,'#35494a');bolt(0,0)
+    c.restore()
+  }
+  for(let x=-33;x<34;x+=11)box(x,27,7,5,turning?'#8aebbc':'#1e353d')
+  label(0,46,cell.ready?'BLOCKED':'FACTORY',cell.ready?'#ff9072':'#a4e5d0')
+}
+function forge(cell,furnace=false){
+  const hot=cell.powered&&cell.loaded&&!cell.ready
+  plate(-41,-28,82,69,'#ac9282',furnace?'#536978':'#82422f','#4d2b26')
   for(const x of [-26,9]){
     plate(x,-44,19,22,'#97a5a9','#464c52','#293136')
     box(x-2,-44,23,5,dark)
@@ -150,9 +169,13 @@ function forge(cell){
     box(-16,18,32,6,'#fff59c')
   }
   plate(-35,26,70,13,'#b5babe','#596168','#323535')
-  if(cell.ready)ingot(0,15,16)
-  label(0,-18,compactCount(cell.iron)+' Fe','#ffb17c')
-  label(0,44,compactCount(cell.coal)+' C','#d5e8f3')
+  if(cell.ready)product(0,15,16,cell.recipe)
+  const keys=Object.keys(catalog.recipes[cell.recipe||'iron_bar'])
+  if(furnace){
+    label(0,-18,'STEEL',brass);label(0,44,compactCount(cell.bars||0)+' made')
+  }else if(keys.length===2){
+    keys.forEach((k,i)=>label(0,i?44:-18,compactCount(cell[k]||0)+' '+short[k],i?'#d5e8f3':'#ffb17c'))
+  }else label(0,44,itemName(cell.recipe).toUpperCase())
   if(cell.ready)label(0,4,'BLOCKED','#ff9072')
 }
 function chest(f){
@@ -160,7 +183,7 @@ function chest(f){
   plate(-30,-30,60,57,'#22201d','#100f0e','#879e95')
   const total=f.count??0
   for(let j=0;j<Math.ceil(total/f.capacity*16);j++)
-    if(f.material==='iron_bar')ingot(-19+j%4*13,16-Math.floor(j/4)*12,6)
+    if(!['coal','iron','mixed'].includes(f.material))product(-19+j%4*13,16-Math.floor(j/4)*12,6,f.material)
     else rock(-19+j%4*13,16-Math.floor(j/4)*12,7,j<Math.round(f.iron/f.capacity*16))
   for(const x of [-34,34])for(const y of [-33,32])bolt(x,y)
   if(f.level)plate(-19,26,38,13,'#ffda72','#be7d26','#6a4619')
@@ -174,39 +197,118 @@ function shop(){
   for(const x of [-34,34])for(const y of [-34,32])bolt(x,y)
   label(0,57,'SHOP',brass)
 }
-function belt(d,cell,f){
+const rails=['#907c60','#919a99','#7cabbc','#d5b059']
+const slats=['#574534','#53595a','#345569','#533f20']
+const highlights=['#a17c54','#aeb8b7','#97d8eb','#ffde88']
+function beltInput(tiles,i,d){
+  const j=i-offsets[d]
+  if(j<0||j>=tiles.length||Math.abs(j%12-i%12)>1)return '.'
+  return tiles[j]
+}
+function beltSlats(tier,offset,start,end){
+  for(let x=start+offset-10;x<end;x+=10){
+    const left=Math.max(x,start),right=Math.min(x+8,end)
+    if(right<=left)continue
+    box(left,-18,right-left,36,slats[tier])
+    if(x>=start)box(x,-18,1,36,highlights[tier])
+  }
+}
+function beltCargo(cell,x,y){
+  if(!cell.cargo)return
+  if(!['coal','iron'].includes(cell.cargo))product(x,y,14,cell.cargo)
+  else rock(x,y,14,cell.cargo==='iron')
+}
+function beltArrow(blocked){
+  c.strokeStyle=blocked?'#ff8060':'#ffcf65';c.lineWidth=5
+  c.beginPath();c.moveTo(-6,-11);c.lineTo(6,0);c.lineTo(-6,11);c.stroke()
+}
+function beltBend(cell,offset,slot,flip){
+  // Local path enters from above and exits right. Reflect for the opposite turn.
+  const tier=cell.level,quarter=Math.PI/2
+  if(flip)c.scale(1,-1)
+  c.translate(50,-50)
+  function arc(r,width,color,from=0,to=quarter){
+    c.beginPath();c.arc(0,0,r,Math.PI-to,Math.PI-from)
+    c.strokeStyle=color;c.lineWidth=width;c.stroke()
+  }
+  arc(50,58,dark)
+  for(const radius of [26.5,73.5]){
+    arc(radius,7,rails[tier])
+    const count=radius<50?3:7
+    for(let j=0;j<count;j++){
+      const angle=(j+.5)*quarter/count
+      bolt(-radius*Math.cos(angle),radius*Math.sin(angle))
+    }
+  }
+  const pitch=quarter/8
+  for(let j=-1;j<8;j++){
+    const start=(j+offset/10)*pitch
+    const end=Math.min(quarter,start+.8*pitch)
+    if(end<=0)continue
+    arc(50,36,slats[tier],Math.max(0,start),end)
+    if(start>=0)arc(50,36,highlights[tier],start,Math.min(quarter,start+.1*pitch))
+  }
+  c.save()
+  const arrow=quarter*.68
+  c.translate(-50*Math.cos(arrow),50*Math.sin(arrow))
+  c.rotate(quarter-arrow)
+  beltArrow(cell.progress===cell.target)
+  c.restore()
+  const angle=quarter*(slot+.5)/5
+  beltCargo(cell,-50*Math.cos(angle),50*Math.sin(angle))
+}
+function belt(i,d,cell,f){
   const tier=cell.level
   c.rotate(d*Math.PI/2)
-  box(-50,-29,100,58,dark)
-  for(let y of [-27,20]){
-    box(-50,y,100,7,['#907c60','#919a99','#7cabbc','#d5b059'][tier])
-    for(let x=-42;x<50;x+=17)bolt(x,y+4)
+  const offset=!cell.powered||cell.progress===cell.target?0:phase*f.belt_speeds[tier]%10
+  const slot=Math.min(4,Math.floor(5*cell.progress/cell.target))
+  // Only an actual belt pointing into this square can create a side entry.
+  const above=(d+1)%4,below=(d+3)%4
+  const top=beltInput(f.tiles,i,above)===dirs[above]
+  const bottom=beltInput(f.tiles,i,below)===dirs[below]
+  const rear=beltInput(f.tiles,i,d)
+  const straight=rear===dirs[d]||'BCIUFTA'.includes(rear)
+  if(top!==bottom&&!straight){
+    beltBend(cell,offset,slot,bottom)
+    return
   }
-  const offset=cell.progress===cell.target?0:phase*f.belt_speeds[tier]%10
-  for(let x=-50+offset;x<50;x+=10){
-    box(x,-18,Math.min(8,50-x),36,['#574534','#53595a','#345569','#533f20'][tier])
-    box(x,-18,1,36,['#a17c54','#aeb8b7','#97d8eb','#ffde88'][tier])
+  const start=top&&bottom&&!straight?-29:-50
+  box(start,-29,50-start,58,dark)
+  for(const side of [-1,1]){
+    const y=side<0?-27:20
+    if(side<0?top:bottom){
+      c.save()
+      c.rotate(-side*Math.PI/2)
+      box(-50,-29,32,58,dark)
+      for(const edge of [-27,20]){
+        box(-50,edge,30,7,rails[tier]);bolt(-41,edge+4)
+      }
+      beltSlats(tier,offset,-50,-18)
+      c.restore()
+    }else{
+      box(-50,y,100,7,rails[tier])
+      for(let x=-42;x<50;x+=17)bolt(x,y+4)
+    }
   }
-  c.strokeStyle=cell.progress===cell.target?'#ff8060':'#ffcf65';c.lineWidth=5
-  c.beginPath();c.moveTo(-6,-11);c.lineTo(6,0);c.lineTo(-6,11);c.stroke()
-  if(cell.cargo){
-    const slot=Math.min(4,Math.floor(5*cell.progress/cell.target))
-    if(cell.cargo==='iron_bar')ingot(-40+20*slot,0,14)
-    else rock(-40+20*slot,0,14,cell.cargo==='iron')
-  }
+  beltSlats(tier,offset,start,50)
+  beltArrow(cell.progress===cell.target)
+  beltCargo(cell,Math.max(start+10,-40+20*slot),0)
 }
 function tile(i,t,f,cell){
   c.save();c.translate(X(i),Y(i))
-  if(dirs.includes(t))belt(dirs.indexOf(t),cell,f)
+  if(dirs.includes(t))belt(i,dirs.indexOf(t),cell,f)
   else{
     disc(7,10,46,'#17140f66')
     if(t==='B')chest(cell)
-    else if(t==='F')forge(cell)
+    else if(t==='X')landmark(false,f)
+    else if(t==='R')landmark(true,f,cell)
+    else if(t==='A')assembly(cell)
+    else if(t==='F'||t==='T')forge(cell,t==='T')
     else if(t==='$')shop()
     else if(cell.locked){
-      c.globalAlpha=.6;mine(true);c.globalAlpha=1
+      c.globalAlpha=.82;mine(true,null,t==='U');c.globalAlpha=1
       label(0,5,'LOCKED',brass)
-    }else mine(t==='I',cell)
+    }else mine(t!=='C',cell,t==='U')
   }
   c.restore()
 }
@@ -220,12 +322,12 @@ function track(f){
   }
 }
 function placement(){
-  return selected==='belt'?dirs[direction]:selected==='chest'?'B':selected==='shop'?'$':selected==='forge'?'F':'.'
+  return {lab:'R',furnace:'T',factory:'A'}[selected] || (selected==='belt'?dirs[direction]:selected==='chest'?'B':selected==='shop'?'$':selected==='forge'?'F':'.')
 }
 function moveError(f,pos){
   if(pos<0||pos>=f.tiles.length)return 'Choose a square on the map.'
-  if('CI'.includes(f.tiles[pos]))return 'Mines are fixed.'
-  if(!moving)return f.tiles[pos]==='.'?'Select a belt, chest, forge or shop.':''
+  if('CIUX'.includes(f.tiles[pos]))return 'Mines and the warehouse are fixed.'
+  if(!moving)return f.tiles[pos]==='.'?'Select a movable building.':''
   if(f.tiles[pos]!=='.')return 'Choose an empty square.'
   const d=dirs.indexOf(moving.tile)
   if(d>=0){
@@ -241,9 +343,18 @@ function frame(t){
   phase+=Math.min(80,t-last)*.014*(state.pad.speed_kmh||0)*(1+f.boost/100)
   last=t
   c.drawImage(terrain,0,0)
+  if(f.stalled)box(0,0,canvas.width,canvas.height,'#c91820a6')
   for(let i=0;i<f.tiles.length;i++){
     const v=f.tiles[i]
-    if(v!=='.')tile(i,v,f,f.cells[i])
+    if(v!=='.'){
+      const cell=f.cells[i]
+      tile(i,v,f,cell)
+      if(dirs.includes(v)&&cell.unit===f.cells[focusCell]?.unit){
+        c.strokeStyle='#75e5da';c.lineWidth=4
+        c.strokeRect(X(i)-47,Y(i)-47,94,94)
+      }
+      if(cell.powered&&cell.unit===cell.uid)badge(X(i)+34,Y(i)-33)
+    }
   }
   const removing=selected==='remove'
   if(hover>=0){
@@ -257,7 +368,7 @@ function frame(t){
     }
     if(placement()!=='.'&&f.tiles[hover]==='.'){
       c.globalAlpha=.65
-      tile(hover,placement(),f,{level:0,coal:0,iron:0,capacity:5,progress:0,target:1})
+      tile(hover,placement(),f,{level:0,coal:0,iron:0,capacity:100,progress:0,target:1})
       c.globalAlpha=1
     }
   }
@@ -273,9 +384,12 @@ function frame(t){
 }
 requestAnimationFrame(frame)
 const hints={
-  inspect:'Select a square to view its details and upgrades.',
+  lab:'Build one lab beside supply chests or at the end of a belt. Choose research and power the lab.',
+  furnace:'Research steelmaking, then feed iron bars and coal by belt.',
+  factory:'Assemble gears, copper wire and motors. Inspect to choose a recipe.',
+  inspect:'Select a square to inspect. Double-click, double-tap or press P to switch power.',
   chest:'Place a buffer next to a mine or at the end of a belt.',
-  belt:'Point away from a chest to draw stock. R rotates the belt.',
+  belt:'Point away from a chest to draw stock. Rotate sets direction. R turns a belt under the pointer.',
   forge:'Feed coal and iron ore by belt. Place a chest beside the forge or point a belt away from it.',
   shop:'Deliver items here for full price.',
   move:'',remove:''
@@ -285,12 +399,42 @@ $('prices').onclick=()=>{
   list.hidden=!list.hidden
   $('prices').setAttribute('aria-expanded',String(!list.hidden))
 }
+function showStall(f){
+  const banner=$('stall')
+  let advice=''
+  if(f.stalled){
+    const lab=f.cells[f.tiles.indexOf('R')]
+    const powered=Object.values(f.cells).filter(cell=>cell.powered)
+    if(!powered.length)advice='Assign power to a machine or conveyor.'
+    else if(lab?.powered&&!lab.project)advice='Choose a research project or move power.'
+    else if(lab?.powered&&labSupplies(lab)==='full')advice='Free a lab material slot or move power.'
+    else if(lab?.powered)advice='Restock the lab or move power.'
+    else if(powered.some(cell=>cell.ready||cell.progress===cell.target&&cell.target))
+      advice='Clear a blocked output or connect a receiver.'
+    else if(powered.some(cell=>cell.active===false))advice='Connect a mine to a chest or powered belt.'
+    else if(powered.some(cell=>cell.recipe))advice='Supply the missing ingredients or move power.'
+    else advice='Supply the conveyor or move power.'
+  }
+  const text=advice?'Factory idle. '+advice:''
+  if(banner.textContent!==text)banner.textContent=text
+}
+function toolPrice(id,name,units){
+  const button=$(id),price=buildPrice(units)
+  if(button.textContent===name+' '+price)return
+  const amount=document.createElement('span')
+  amount.textContent=price
+  button.replaceChildren(name+' ',amount)
+}
 function toolLabels(f){
-  $('belt').textContent='Belt '+arrows[direction]+' · '+buildPrice(f.belt)
-  $('chest').textContent='Chest · '+buildPrice(f.chest)
-  $('forge').textContent='Forge · '+buildPrice(f.forge)
-  $('shop').textContent='Shop · '+buildPrice(f.shop)
-  hints.move='Select a belt, chest, forge or shop to move for free. Mines are fixed.'
+  $('rotate').disabled=selected!=='belt'
+  toolPrice('belt','Belt '+arrows[direction],f.belt)
+  toolPrice('chest','Chest',f.chest)
+  toolPrice('lab','Lab',catalog.costs.research_center)
+  toolPrice('factory','Factory',catalog.costs.assembly_machine)
+  toolPrice('furnace','Furnace',catalog.costs.steel_furnace)
+  toolPrice('forge','Forge',f.forge)
+  toolPrice('shop','Shop',f.shop)
+  hints.move='Select a movable building to move for free. Mines and the warehouse are fixed.'
   if(moving){
     const warning=dirs.includes(moving.tile)?'Moving this belt discards its cargo. ':''
     hints.move=warning+'Choose an empty square. Esc or select the original square to cancel.'
@@ -305,6 +449,7 @@ function inspector(){
   const gauge=$('gauge'),buy=$('buy')
   const empty=$('empty')
   gauge.hidden=buy.hidden=empty.hidden=true
+  $('togglePower').hidden=$('configure').hidden=true
   $('location').textContent=i<0?'Inspect':String.fromCharCode(65+i%12)+(1+Math.floor(i/12))
   let title='Select a square',summary='',info='',action=''
   if(t==='.')title='Empty ground'
@@ -316,7 +461,7 @@ function inspector(){
     const factors=mph(speed)+' mph × '+(1+f.boost/100).toFixed(2)+' incline × '+mult+' level speed'
     if(t==='B'){
       title='Chest · Level '+(level+1)
-      const material=cell.material==='iron'?'iron ore':cell.material==='iron_bar'?'iron bars':cell.material
+      const material=itemName(cell.material)
       summary=cell.count+' / '+cell.capacity+' stored · '+(material?material+' only':'Accepts any one item type')
       if(material==='mixed')summary=cell.coal+' coal · '+cell.iron+' iron ore · Empty to accept new items'
       info='Overflow pays '+f.overflow_percent+'% of shop price. Chest sales: '+cell.sold+' items · '+money(cell.earned)
@@ -326,26 +471,45 @@ function inspector(){
       empty.disabled=pending||!material
       empty.textContent=cell.count?'Empty chest · +'+money(cell.payout):material?'Clear item type':'Empty chest'
       action='Expand to '+cell.next_capacity
-    }else if(t==='F'){
-      const missing=[]
-      if(!cell.coal)missing.push('coal')
-      if(!cell.iron)missing.push('iron ore')
-      title='Forge · '+(cell.ready?'Output blocked':missing.length?'Waiting for '+missing.join(' and '):'Smelting')
-      const stock=n=>n.toLocaleString()+'/'+cell.capacity.toLocaleString()
-      summary='Iron ore (Fe) '+stock(cell.iron)+' · Coal (C) '+stock(cell.coal)+' · Bars made '+cell.bars.toLocaleString()
+    }else if(t==='X'){
+      title='Gold warehouse'
+      summary=goldSummary(f)
+      info='Purchased gold stays here permanently. Fill the warehouse to win.'
+      option('Buy gold',openWarehouse)
+    }else if(t==='R'){
+      const project=catalog.research[cell.project]
+      title=project?project.name:'Research center'
+      const held=cell.stocked.map(k=>cell[k]+'/'+cell.capacity+' '+itemName(k))
+      summary=held.join(' · ')||'Empty · Two materials, '+cell.capacity+' each'
       if(price!=null)action='Expand to '+cell.next_capacity.toLocaleString()+' each'
-      info='1 coal + 1 iron ore → 1 bar per '+target/100+' production metres. Overflow at '+f.overflow_percent+'% · '+money(cell.earned)+' earned.'
-      if(cell.ready)info+=' Add an adjacent bar chest or an outward belt.'
+      empty.hidden=!held.length
+      empty.disabled=pending
+      empty.textContent='Sell material'
+      const remaining=(target-progress)/100
+      info=project?requirements(cell,project,progress)+' · '+researchMeters(progress,project)+
+        (cell.powered&&speed&&supplied(cell,project.inputs)?' · '+Math.ceil(remaining*60/(speed*1000*(1+f.boost/100)))+' min left':''):'Choose a project. Feed by belt or place supply chests alongside.'
+      if(Object.keys(cell.nearby).length)info+=' · Adjacent chests: '+ingredients(cell.nearby)
+      info+=' · Overflow and sales '+money(cell.earned)
+      if(target){gauge.hidden=false;gauge.max=target;gauge.value=progress}
+      option('Research',openResearch)
+    }else if(catalog.machines[t]){
+      const recipe=catalog.recipes[cell.recipe]
+      title=machineName[t]+' · '+itemName(cell.recipe)
+      summary=Object.keys(recipe).map(k=>itemName(k)+' '+(cell[k]||0)+'/'+cell.capacity).join(' · ')
+      info=recipeText(cell.recipe)+' per '+target/100+' m · Made '+cell.bars+' · Overflow '+money(cell.earned)
+      if(price!=null)action='Expand to '+cell.next_capacity.toLocaleString()+' each'
+      if(cell.ready)info+=' · Add a compatible chest or outward belt.'
       gauge.hidden=false;gauge.max=target;gauge.value=cell.ready?target:progress
+      if(catalog.machines[t].length>1)option('Recipe',()=>openRecipes(i))
     }else if(t==='$'){
       title='Shop'
       summary=cell.sold+(cell.sold===1?' item':' items')+' sold · '+money(cell.earned)+' earned'
       info='Full price per delivery · Coal '+money(f.prices.coal)+' · Iron ore '+money(f.prices.iron)+' · Iron bar '+money(f.prices.iron_bar)
     }else if(cell.locked){
-      title='Iron mine · Locked'
-      summary='Unlock iron extraction'
-      info='Place a chest beside the mine to collect iron ore.'
-      action='Unlock iron'
+      title=machineName[t]+' · Locked'
+      summary='Requires '+(t==='I'?'iron':'copper')+' mining research'
+      info='Supply the research center and assign it power.'
+      option('View research',openResearch)
     }else{
       const belt=dirs.includes(t),blocked=progress===target
       const next=speeds[level+1]
@@ -353,21 +517,28 @@ function inspector(){
       gauge.hidden=false;gauge.max=target;gauge.value=progress
       if(belt){
         title=f.materials[level]+' belt '+arrows[dirs.indexOf(t)]+' · Level '+(level+1)
-        const load=cell.cargo==='iron'?'Iron ore':cell.cargo==='iron_bar'?'Iron bar':cell.cargo?'Coal':'Empty'
+        const load=itemName(cell.cargo)||'Empty'
         summary=rateText+' capacity · '+load+(blocked?' · Blocked':'')+' · '+cell.delivered+' delivered'
         info=factors+' · '+(target/100/0.3048).toFixed(1)+' production ft per tile.'+
           (blocked?' Clear the output to resume.':'')
         action='Upgrade to '+f.materials[level+1]
       }else{
-        title=(t==='I'?'Iron':'Coal')+' mine · Level '+(level+1)
+        title=machineName[t]+' · Level '+(level+1)
         summary='Depth '+distanceParts(cell.depth).join(' ')+' · '+(!cell.active?'Paused':blocked?'Output blocked':rateText)
-        info=!cell.active?'Place a chest next to the mine to resume extraction. ':
+        info=!cell.active&&cell.powered?'Place a chest next to the mine to resume extraction. ':
           factors+' · Extraction '+Math.floor(progress/target*100)+'%'
         action='Level '+(level+2)+' · ×'+next
       }
       if(next)info+=' Next level at this pace would handle '+rate(next).toFixed(2)+' items/min.'
     }
-    if(price!=null){
+    if(cell.unit&&!cell.locked){
+      powerButton(cell,f)
+      title+=' · '+activity(cell,t,p)
+    }
+    if(cell.requires){
+      info+=' · Requires '+catalog.research[cell.requires].name
+      option('View research',openResearch)
+    }else if(price!=null){
       buy.hidden=false;buy.disabled=pending||f.coins<price
       buy.textContent=action+' · '+money(price)
     }
@@ -378,6 +549,7 @@ function inspector(){
 }
 function choose(id){
   if(!state)return
+  clearTap(true)
   moving=null
   selected=id;$('error').textContent='';toolLabels(state.factory)
 }
@@ -385,10 +557,17 @@ for(const id of Object.keys(hints))$(id).onclick=()=>choose(id)
 $('rotate').onclick=()=>{direction=(direction+1)%4;choose('belt')}
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
+  if($('choices').open)return
   if(e.key==='Escape'){choose('inspect');return}
   if(e.target?.matches?.('input,select,textarea,[contenteditable]'))return
+  if(e.key.toLowerCase()==='p'&&state)toggleUnit(state.factory.cells[focusCell])
   if(e.key.toLowerCase()==='m')choose('move')
-  if(e.key.toLowerCase()==='r')$('rotate').click()
+  if(e.key.toLowerCase()==='r'&&state&&hover>=0){
+    const previous=state.factory.tiles[hover],d=dirs.indexOf(previous)
+    if(d<0)return
+    if(lastTap?.pos===hover)clearTap()
+    api('build',{pos:hover,tile:dirs[(d+1)%4],previous})
+  }
 })
 function cell(e){
   const r=canvas.getBoundingClientRect()
@@ -396,9 +575,47 @@ function cell(e){
 }
 canvas.onpointermove=e=>{if(e.pointerType==='mouse')hover=cell(e)}
 canvas.onpointerleave=()=>hover=-1
+// Use one gesture path for mouse and touch. The whole map is one canvas,
+// so browser click counts alone cannot distinguish neighboring squares.
+const tapWindow=400
+let lastTap=null
+function clearTap(commitRotation=false){
+  const tap=lastTap
+  lastTap=null
+  if(tap?.rotate){
+    clearTimeout(tap.timer)
+    if(commitRotation)tap.rotate()
+  }
+}
+function tapUnit(e,pos,unit){
+  const twice=lastTap?.pos===pos&&lastTap.uid===unit.uid&&
+    (e.timeStamp-lastTap.time<=tapWindow||e.detail===2)
+  clearTap(!twice)
+  if(twice){
+    toggleUnit(unit)
+    return
+  }
+  lastTap={pos,uid:unit.uid,time:e.timeStamp}
+  const previous=state.factory.tiles[pos],tile=placement()
+  if(selected==='belt'&&dirs.includes(previous)&&previous!==tile){
+    // Wait for a possible second tap before changing the network topology.
+    lastTap.rotate=()=>{
+      if(state.factory.cells[pos]?.uid===unit.uid)api('build',{pos,tile,previous})
+    }
+    lastTap.timer=setTimeout(()=>clearTap(true),tapWindow)
+  }
+}
 canvas.onclick=e=>{
   if(!state)return
   const pos=cell(e),f=state.factory,previous=f.tiles[pos]
+  if(f.cells[pos]?.unit&&selected!=='move'&&selected!=='remove'){
+    focusCell=pos
+    $('error').textContent=''
+    inspector()
+    tapUnit(e,pos,f.cells[pos])
+    return
+  }
+  clearTap(true)
   if(selected==='move'){
     if(moving?.pos===pos){choose('inspect');return}
     const error=moveError(f,pos)
@@ -508,6 +725,8 @@ function render(data){
   }
   track(f)
   state=data
+  powerBar(f)
+  showStall(f)
   padPanel()
   $('boost').textContent='+'+f.boost+'%'
   toolLabels(f)
@@ -515,7 +734,12 @@ function render(data){
   const show=(id,value)=>$(id).textContent=value
   show('mode',data.mode)
   show('overflowHeading','Overflow · '+f.overflow_percent+'%')
-  for(const item of ['coal','iron','iron_bar']){
+  for(const item of Object.keys(f.prices)){
+    if(!$(item+'Shop')){
+      const row=document.querySelector('#priceList tbody').insertRow()
+      row.insertCell().textContent=itemName(item)
+      row.insertCell().id=item+'Shop';row.insertCell().id=item+'Overflow'
+    }
     show(item+'Shop',money(f.prices[item]))
     show(item+'Overflow',money(f.overflow_prices[item]))
   }
@@ -535,7 +759,13 @@ function render(data){
   $('wifi').hidden=h.heap==null
   show('wifi','Wi-Fi · '+(h.wifi==null?'No sample':h.wifi+' dBm · '+h.wifi_age_s+'s ago'))
   $('storage').hidden=!data.debug||h.flash_total==null
-  show('stats',(h.heap==null?'':h.mhz+' MHz · heap '+Math.floor(h.heap/1024)+' KiB free · flash '+Math.floor(h.flash/1024)+' KiB free · ')+'Up '+h.uptime+'s')
+  const hardware=h.heap==null?[]:[
+    h.mhz+' MHz',
+    'Chip '+(h.chip_c==null?'–':Math.round(h.chip_c)+' °C'),
+    'heap '+Math.floor(h.heap/1024)+' KiB free',
+    'flash '+Math.floor(h.flash/1024)+' KiB free'
+  ]
+  show('stats',[...hardware,'Up '+h.uptime+'s'].join(' · '))
   $('debug').hidden=!data.debug
   document.querySelector('.controls').hidden=!data.controls
   if(data.controls){
@@ -578,6 +808,7 @@ function api(path='state',body){
         method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
       const data=await response.json()
       if(!response.ok){$('error').textContent=data.error;return}
+      if(path==='build'&&body.tile!=='.'&&selected!=='belt'&&placement()===body.tile)selected='inspect'
       if(path==='move'&&selected==='inspect'&&focusCell===body.pos)focusCell=body.dest
       if(path==='reset'){
         moving=null
@@ -588,10 +819,15 @@ function api(path='state',body){
       }
       if(body)$('error').textContent=''
       render(data)
+      if(path==='gold'&&data.factory.gold===catalog.goal)openWarehouse()
     }catch(err){
       $('status').className=''
       $('status').textContent='Server offline · retrying'
-      if(state){state.pad.speed_kmh=0;state.pad.status='offline';padToken=null;padPanel();inspector()}
+      if(state){
+        state.pad.speed_kmh=0;state.pad.status='offline';padToken=null
+        state.factory.stalled=false
+        showStall(state.factory);padPanel();inspector()
+      }
       $('speed').textContent='–'
     }finally{clearTimeout(timer)}
   })
@@ -607,7 +843,19 @@ $('buy').onclick=async()=>{
   inspector()
 }
 $('empty').onclick=async()=>{
-  if(pending||state.factory.tiles[focusCell]!=='B')return
+  if(pending)return
+  const f=state.factory,pos=focusCell
+  if(f.tiles[pos]==='R'){
+    const root=dialog('Sell lab material at overflow price')
+    const lab=f.cells[pos]
+    for(const item of lab.stocked){
+      const amount=lab[item]
+      button(root,'Sell '+amount+' '+itemName(item)+' · +'+money(amount*f.overflow_prices[item]),
+        ()=>act('empty',{pos,item,serial:f.empty_serial,amount,uid:lab.uid}))
+    }
+    return
+  }
+  if(f.tiles[pos]!=='B')return
   pending=true
   inspector()
   await api('empty',{pos:focusCell,serial:state.factory.empty_serial})
@@ -631,5 +879,249 @@ for(const [id,key] of [['s','speed'],['i','incline']]){
   $(id).oninput=labels
   $(id).onchange=()=>api('sim',{[key]:+$(id).value*(key==='speed'?KM_PER_MILE:1)})
 }
-async function poll(){await api();setTimeout(poll,500)}
+let catalog
+const machineName={I:'Iron mine',C:'Coal mine',U:'Copper mine',F:'Forge',R:'Research center',A:'Factory',T:'Steel furnace'}
+const itemName=k=>({iron:'iron ore',copper:'copper ore',wire:'copper wire'}[k]||(k||'').replaceAll('_',' '))
+const available=(cell,k)=>(cell[k]||0)+(cell.nearby[k]||0)
+const needsSpace=(cell,inputs)=>new Set([...cell.stocked,...Object.keys(inputs)]).size>2
+const supplied=(cell,inputs)=>!needsSpace(cell,inputs)&&Object.keys(inputs).every(k=>available(cell,k)>0)
+function requirements(cell,project,work){
+  const target=project.distance*100
+  let covered=10000
+  const used=Object.entries(project.inputs).map(([k,n])=>{
+    const count=Math.floor(work*n/target)
+    covered=Math.min(covered,Math.floor((count+available(cell,k))*10000/n))
+    return count+'/'+n+' '+itemName(k)
+  })
+  const percent=covered/100
+  return 'Used '+used.join(' · ')+' · Stock covers up to '+percent+'%'
+}
+const ingredients=inputs=>Object.entries(inputs).map(([k,n])=>n+' '+itemName(k)).join(' + ')
+const recipeText=k=>ingredients(catalog.recipes[k])+' → 1 '+itemName(k)
+function product(x,y,r,item){
+  if(item==='copper'){rock(x,y,r,true);disc(x,y,r*.45,'#61cbb2');return}
+  if(item==='gear'||item==='wire'||item==='motor'){
+    disc(x,y,r,dark);disc(x,y,r*.8,item==='wire'?'#e39656':item==='gear'?'#b4bec3':'#70bcac')
+    disc(x,y,r*.4,dark);return
+  }
+  ingot(x,y,r)
+  if(item!=='iron_bar')box(x-r,y-r*.2,r*2,r*.6,item==='copper_bar'?'#ea9357':'#425471')
+}
+function badge(x,y){
+  disc(x,y,15,dark);disc(x,y,12,'#ffda63')
+  c.fillStyle=dark;c.beginPath()
+  for(const [a,b] of [[3,-10],[-7,2],[-1,2],[-4,10],[7,-2],[1,-2]])c.lineTo(x+a,y+b)
+  c.fill()
+}
+function labSupplies(cell){
+  if(!cell.project)return 'idle'
+  const inputs=catalog.research[cell.project].inputs
+  if(!Object.keys(inputs).some(k=>available(cell,k)>0))return 'missing'
+  if(needsSpace(cell,inputs))return 'full'
+  return supplied(cell,inputs)?'ready':'short'
+}
+function researchFlask(cell){
+  const status=labSupplies(cell),idle=status==='idle'
+  const warning=!idle&&status!=='ready'
+  const rim=idle?'#99acb1':status==='missing'?'#ff7864':warning?'#ffca57':'#ddfff7'
+  const fraction=idle?0:Math.min(1,cell.progress/cell.target)
+  const surface=24-31*fraction
+  c.save()
+  c.beginPath()
+  c.moveTo(-7,-17);c.lineTo(-7,-7);c.lineTo(-24,18)
+  c.quadraticCurveTo(-28,25,-19,25);c.lineTo(19,25)
+  c.quadraticCurveTo(28,25,24,18);c.lineTo(7,-7);c.lineTo(7,-17)
+  c.closePath()
+  c.fillStyle='#101b22';c.fill()
+  c.lineJoin='round';c.lineWidth=3;c.strokeStyle=rim;c.stroke()
+  c.clip()
+  if(fraction>0){
+    box(-26,surface,52,25-surface,warning?'#b97532':'#18a99c')
+    box(-26,surface,52,2,warning?'#ffda91':'#8bffda')
+    if(cell.powered&&!warning){
+      for(let j=0;j<4;j++){
+        const y=24-(phase+j*7)%31
+        if(y>surface+2)disc(-15+j*10,y,1.6,'#bcffeb')
+      }
+    }
+  }
+  c.restore()
+  box(-11,-19,22,4,rim)
+  c.save()
+  c.font='bold 17px monospace';c.textAlign='center'
+  const text=idle?'IDLE':Math.floor(cell.progress*100/cell.target)+'%'
+  c.lineWidth=4;c.strokeStyle='#101b22';c.strokeText(text,0,17)
+  c.fillStyle=idle?rim:'#fff';c.fillText(text,0,17)
+  if(warning){
+    disc(-28,-6,11,dark);disc(-28,-6,9,rim)
+    c.fillStyle=dark;c.fillText('!',-28,0)
+  }
+  c.restore()
+}
+function landmark(lab,f,cell){
+  plate(-42,-37,84,76,lab?'#98e5dd':'#f7cf7f',lab?'#336973':'#976737','#293536')
+  plate(-34,-29,68,60,'#cbdad8','#19242a','#56666b')
+  if(lab){
+    researchFlask(cell)
+    const held=cell.stocked||[]
+    if(!held.length)label(0,46,'LAB','#96e7da')
+    else held.slice(0,2).forEach((k,i)=>{
+      const text=compactCount(cell[k])+' '+short[k]
+      c.save()
+      if(!i&&cell.powered){
+        c.translate(-12,0)
+        if(text.length>5)c.scale(.74,1)
+      }
+      label(0,i?45:-25,text,i?'#d5e8f3':'#96e7da')
+      c.restore()
+    })
+  }else{
+    for(let i=0;i<20;i++)box(-27+i%4*14,16-Math.floor(i/4)*10,12,7,
+      i<Math.ceil(f.gold/catalog.goal*20)?brass:'#3d4344')
+    label(0,48,'GOLD',brass)
+  }
+}
+function activity(cell,t,pad){
+  if(t==='R'){
+    const reason={idle:'Choose project',full:'Free a material slot',missing:'No matching inputs',short:'Needs more supplies'}[labSupplies(cell)]
+    if(reason)return reason+(cell.powered?'':' · No power')
+  }
+  if(!cell.powered)return 'No power'
+  if(cell.ready||cell.target&&cell.progress===cell.target)return 'Output blocked'
+  if(cell.recipe&&!cell.loaded)return 'Needs '+Object.keys(catalog.recipes[cell.recipe]).filter(k=>(cell[k]||0)<catalog.recipes[cell.recipe][k]).map(itemName).join(' + ')
+  if('CIU'.includes(t)&&!cell.active)return 'Needs output'
+  if(!pad.speed_kmh)return 'Walk to resume'
+  return dirs.includes(t)&&!cell.cargo?'Waiting for cargo':'Running'
+}
+function anchor(uid){
+  return Number(Object.keys(state.factory.cells).find(i=>state.factory.cells[i].uid===uid))
+}
+function unitName(uid){
+  const i=anchor(uid), t=state.factory.tiles[i]
+  const loc=String.fromCharCode(65+i%12)+(1+Math.floor(i/12))
+  return (machineName[t]||'Conveyor')+' '+loc
+}
+function button(parent,text,fn){
+  const b=document.createElement('button')
+  b.textContent=text;b.onclick=fn;parent.append(b)
+  return b
+}
+function option(text,fn){
+  const b=$('configure')
+  b.hidden=false;b.textContent=text;b.onclick=fn
+}
+function dialog(title){
+  $('choiceTitle').textContent=title
+  const root=$('options')
+  root.replaceChildren()
+  $('choices').showModal()
+  $('choices').scrollTop=0
+  return root
+}
+function act(path,data){
+  $('choices').close()
+  return api(path,data)
+}
+function toggleUnit(cell){
+  clearTap()
+  if(!cell?.unit)return
+  if(cell.locked){$('error').textContent='Research this mine before assigning power.';return}
+  const {power,slots}=state.factory, uid=cell.unit
+  const set=replace=>act('power',{uid,on:!cell.powered,replace})
+  if(cell.powered||power.length<slots)return set()
+  if(slots===1)return set() // The engine transfers the current slot atomically.
+  const root=dialog('Move power to '+unitName(uid))
+  for(const from of power)button(root,'Release '+unitName(from),()=>set(from))
+  button(root,'Cancel',()=>$('choices').close())
+}
+function powerButton(cell,f){
+  const b=$('togglePower')
+  b.hidden=false;b.onclick=()=>toggleUnit(cell)
+  b.textContent='⚡ '+(cell.powered?'Release power':f.power.length<f.slots?'Power on':
+    f.slots===1?'Move power from '+unitName(f.power[0])+' to '+unitName(cell.unit):'Choose power source')
+}
+function powerBar(f){
+  const spare=f.slots-f.power.length
+  $('powerCount').textContent='⚡ '+f.power.length+' / '+f.slots+' used'+(spare?' · '+spare+' slot'+(spare===1?'':'s')+' free':'')
+  $('powerBar').classList.toggle('free',spare>0)
+  const list=$('assignments'),key=f.power.map(unitName).join('|')+f.power.join(',')
+  if(list.dataset.key!==key){
+    list.dataset.key=key;list.replaceChildren()
+    for(const uid of f.power){
+      const pair=document.createElement('span')
+      button(pair,unitName(uid),()=>{focusCell=anchor(uid);choose('inspect');inspector()})
+      button(pair,'×',()=>api('power',{uid,on:false})).ariaLabel='Release '+unitName(uid)
+      list.append(pair)
+    }
+  }
+  if(document.activeElement!==$('slots'))$('slots').value=f.slots
+  $('warehouse').textContent=f.gold===catalog.goal?'★ Warehouse full!':'Gold '+f.gold+' / '+catalog.goal
+  $('research').textContent='Research · '+f.tech.length
+}
+function researchMeters(work,project){
+  return 'Research meters: '+(work/100).toLocaleString()+' / '+project.distance.toLocaleString()
+}
+function openResearch(){
+  const f=state.factory,pos=f.tiles.indexOf('R'),lab=f.cells[pos]
+  const root=dialog('Research center')
+  root.append('Research uses supplies as you walk. Partial batches earn partial progress.')
+  if(!lab){
+    root.append('Build a lab next to supply chests or at the end of a belt. Select a project and switch power to the lab.')
+    button(root,'Place lab · '+buildPrice(catalog.costs.research_center),()=>{$('choices').close();choose('lab')})
+  }else{
+    root.append('Stock includes adjacent chests. Each required material must be available to advance.')
+    button(root,'Inspect lab',()=>{$('choices').close();focusCell=pos;choose('inspect');inspector()})
+    if(lab.project)button(root,'Pause '+catalog.research[lab.project].name,()=>act('configure',{pos,uid:lab.uid,choice:''}))
+  }
+  let section=''
+  for(const [choice,r] of Object.entries(catalog.research)){
+    const category=choice.match(/^(power|belt|chest|forge)/)?.[0]||'Industry'
+    if(category!==section){
+      section=category
+      const h=document.createElement('h3')
+      h.textContent=({belt:'Conveyors',chest:'Chest storage',forge:'Forge and lab storage',power:'Power'})[category]||category
+      root.append(h)
+    }
+    const missing=r.requires.filter(k=>!f.tech.includes(k)).map(k=>catalog.research[k].name)
+    const done=f.tech.includes(choice),current=choice===lab?.project
+    const work=current?lab.progress:lab?.['work_'+choice]||0
+    const row=button(root,(done?'✓ ':current?'▶ ':'')+r.name,()=>act('configure',{pos,uid:lab.uid,choice}))
+    const small=document.createElement('small')
+    small.textContent=done?'Complete':(lab?requirements(lab,r,work):ingredients(r.inputs))+' · '+researchMeters(work,r)+(missing.length?' · Requires '+missing.join(', '):'')
+    row.append(small)
+    row.disabled=!!(!lab||done||current||missing.length)
+    row.classList.toggle('current',current)
+  }
+}
+function openRecipes(pos){
+  const f=state.factory,cell=f.cells[pos],root=dialog('Select recipe')
+  for(const choice of catalog.machines[f.tiles[pos]]){
+    const tech=catalog.gates[choice],locked=tech&&!f.tech.includes(tech)
+    button(root,recipeText(choice)+(locked?' · Requires '+catalog.research[tech].name:''),
+      ()=>act('configure',{pos,uid:cell.uid,choice})).disabled=!!locked||choice===cell.recipe
+  }
+}
+const goldSummary=f=>f.gold===catalog.goal?'Warehouse full! You won. Keep building and walking.':f.gold+' / '+catalog.goal+' bars · '+money(catalog.gold_price)+' each'
+function openWarehouse(){
+  const f=state.factory,root=dialog('Gold warehouse')
+  root.append(goldSummary(f))
+  const gauge=document.createElement('meter')
+  gauge.max=catalog.goal;gauge.value=f.gold;root.append(gauge)
+  const max=Math.min(catalog.goal-f.gold,Math.floor(f.coins/catalog.gold_price))
+  root.append('Deposits are permanent. Balance '+money(f.coins))
+  for(const [name,count] of [['Buy 1',1],['Buy 10',10],['Buy max ('+max+')',max]]){
+    button(root,name+' · '+money(count*catalog.gold_price),()=>act('gold',{count,previous:f.gold})).disabled=!count||count>max
+  }
+}
+$('warehouse').onclick=()=>{if(state)openWarehouse()}
+$('research').onclick=()=>{if(state)openResearch()}
+$('slots').onchange=()=>api('slots',{count:Number($('slots').value)})
+$('resetSlots').onclick=()=>api('slots',{count:null})
+async function poll(){
+  try{
+    if(!catalog)catalog=await (await fetch('/api/catalog')).json()
+    await api()
+  }catch(err){$('status').textContent='Waiting for factory server'}
+  setTimeout(poll,500)
+}
 poll()

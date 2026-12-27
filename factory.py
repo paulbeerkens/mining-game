@@ -4,8 +4,9 @@ import json
 import os
 
 import economy as econ
+import power
 
-RULES = dict(stale_ms=5000, checkpoint_ms=60000)
+RULES = dict(stale_ms=5000, checkpoint_ms=60000, stall_ms=60000)
 
 
 def decode(packet):
@@ -49,10 +50,10 @@ def decode(packet):
 
 
 WIDTH, HEIGHT = 12, 7
-DIRECTIONS = 'ESWN'
+DIRECTIONS = power.DIRECTIONS
 OFFSETS = (1, WIDTH, -1, -WIDTH)
-FIXED = {49: 'C', 21: 'I'}
-RESOURCES = {'C': 'coal', 'I': 'iron'}
+FIXED = {16: 'C', 21: 'I', 49: 'U', 83: 'X'}
+RESOURCES = {'C': 'coal', 'I': 'iron', 'U': 'copper'}
 
 
 def neighbor(index, direction):
@@ -64,12 +65,17 @@ def neighbor(index, direction):
 
 def building(tile):
     if tile in RESOURCES:
-        return dict(level=0, progress=0, depth=0, locked=int(tile == 'I'))
+        return dict(level=0, progress=0, depth=0, locked=int(tile != 'C'))
     if tile in DIRECTIONS:
         return dict(level=0, progress=0, cargo='', delivered=0)
+    if tile == 'X':
+        return {}
     sales = dict(sold=0, earned=0)
-    if tile == 'F':
-        sales.update(level=0, coal=0, iron=0, progress=0, bars=0, ready=0)
+    if tile in econ.MACHINES:
+        sales.update(level=0, coal=0, iron=0, progress=0, bars=0, ready=0,
+                     recipe=econ.MACHINES[tile][0])
+    if tile == 'R':
+        sales.update(level=0, project='', progress=0)
     if tile == 'B':
         sales.update(level=0, coal=0, iron=0)
     return sales
@@ -77,11 +83,15 @@ def building(tile):
 
 def initial():
     tiles = ['.'] * (WIDTH * HEIGHT)
-    tiles[50] = 'B'
+    tiles[28] = 'B'
     for index, tile in FIXED.items():
         tiles[index] = tile
-    return dict(coins=0, half_unit=0, tiles=''.join(tiles),
+    state = dict(coins=0, half_unit=0, tiles=''.join(tiles),
                 cells={str(i): building(t) for i, t in enumerate(tiles) if t != '.'})
+    for key, cell in state['cells'].items():
+        cell['uid'] = int(key)+1
+    state.update(tech=[], gold=0, power=[state['cells']['16']['uid']], serial=WIDTH*HEIGHT)
+    return state
 
 
 def capacity(cell):
@@ -106,27 +116,81 @@ def chest_totals(cell):
     return count, payout
 
 
-def forge_loaded(cell):
-    return all(cell[k] >= n for k, n in econ.RECIPES['iron_bar'].items())
+def lab_stock(lab):
+    return [item for item in econ.PRICES if lab.get(item, 0)]
+
+
+def lab_chests(stock, pos):
+    adjacent = []
+    for d in range(4):
+        index = neighbor(pos, d)
+        if index >= 0 and stock['tiles'][index] == 'B':
+            adjacent.append(stock['cells'][str(index)])
+    return adjacent
+
+
+def draw_from_chests(chests, item, requested):
+    remaining = requested
+    for chest in chests:
+        amount = min(remaining, chest.get(item, 0))
+        if amount:
+            # Draining a chest never releases its material lock.
+            chest['material'] = item
+            chest[item] -= amount
+            remaining -= amount
+        if not remaining:
+            break
+    return requested - remaining
+
+
+def refill_lab(lab, chests, inputs, target):
+    # Round each item's finish line up to the next whole cm. Deriving the
+    # amounts from total progress also works after a pause, reload or switch.
+    progress = lab['progress']
+    limit = econ.FORGE_CAPACITIES[lab['level']]
+    boundary = target
+    for item, total in inputs.items():
+        used = progress * total // target
+        held = lab.get(item, 0)
+        if not held and len(lab_stock(lab)) >= 2:
+            boundary = 0
+            continue
+        take = min(limit, total - used) - held
+        if take > 0 and chests:
+            held += draw_from_chests(chests, item, take)
+            lab[item] = held
+        if not held:
+            boundary = 0
+        else:
+            boundary = min(boundary, ((used + 1) * target + total - 1) // total)
+    return boundary
+
+
+def processor_loaded(cell):
+    return all(cell.get(k, 0) >= n for k, n in econ.RECIPES[cell['recipe']].items())
+
+
+BUILDINGS = {'B': 'chest', '$': 'shop', 'F': 'forge', 'R': 'research_center',
+             'T': 'steel_furnace', 'A': 'assembly_machine'}
 
 
 def cost(tile):
-    return econ.BUILD_COSTS[{'B': 'chest', '$': 'shop', 'F': 'forge'}.get(tile, 'belt')]
+    return econ.BUILD_COSTS[BUILDINGS.get(tile, 'belt')]
 
 
 def upgrades(tile):
     if tile == 'B':
         return econ.CHEST_UPGRADES
-    if tile == 'F':
+    if tile in ('F', 'R'):
         return econ.FORGE_UPGRADES
-    if tile == '$':
+    if tile in '$TAX':
         return ()
     return econ.BELT_UPGRADES if tile in DIRECTIONS else econ.MINE_UPGRADES
 
 
 def upgrade_price(tile, cell):
     if cell.get('locked'):
-        return econ.RESEARCH['iron_mining'][0]
+        return None
     prices = upgrades(tile)
     level = cell.get('level', 0)
     return prices[level] if level < len(prices) else None
@@ -145,35 +209,66 @@ def validate(s):
         raise ValueError('Bad factory')
     if type(cells) != dict or len(cells) != len(tiles) - tiles.count('.'):
         raise ValueError('Bad cell count')
+    if (type(s['gold']) != int or not 0 <= s['gold'] <= econ.GOLD_GOAL or
+            len(set(s['tech'])) != len(s['tech']) or any(k not in econ.RESEARCH for k in s['tech']) or
+            tiles.count('U') > 1 or tiles.count('R') > 1):
+        raise ValueError('Bad progression')
+    ids = set()
     for i, tile in enumerate(tiles):
-        if tile not in FIXED.get(i, '.ESWN$BF'):
+        if tile not in FIXED.get(i, '.ESWN$BFRTA'):
             raise ValueError('Bad tile')
         if tile == '.':
             continue
         cell = cells[str(i)]
+        uid = cell['uid']
+        if type(uid) != int or not 0 < uid <= s['serial'] or uid in ids:
+            raise ValueError('Bad placement')
+        ids.add(uid)
         for k in building(tile):
+            if k in ('recipe', 'project'):
+                continue
             if k == 'cargo':
                 if cell[k] and cell[k] not in econ.PRICES:
                     raise ValueError('Bad cargo')
             elif type(cell[k]) != int or cell[k] < 0:
                 raise ValueError('Bad counter')
         if tile == 'B':
+            cursor = cell.get('next_output', 0)
+            if type(cursor) != int or not 0 <= cursor < 4:
+                raise ValueError('Bad chest output')
             material = chest_material(cell)
             count, _ = chest_totals(cell)
             if material != 'mixed' and count != cell.get(material, 0):
                 raise ValueError('Mixed inventory')
             if cell['level'] >= len(econ.CHEST_CAPACITIES) or count > capacity(cell):
                 raise ValueError('Bad chest')
-        elif tile == 'F':
-            # Older unlimited forges retain any excess until it is processed.
-            if (cell['level'] >= len(econ.FORGE_CAPACITIES) or
+        elif tile == 'R':
+            if cell['level'] >= len(econ.FORGE_CAPACITIES):
+                raise ValueError('Bad lab level')
+            name = cell['project']
+            if (not name and cell['progress']) or (name and (
+                    name not in econ.RESEARCH or name in s['tech'] or
+                    cell['progress'] >= econ.RESEARCH[name]['distance']*100)):
+                raise ValueError('Bad project')
+        elif tile in econ.MACHINES:
+            if cell['recipe'] not in econ.MACHINES[tile]:
+                raise ValueError('Bad recipe')
+            if (cell['level'] > len(upgrades(tile)) or
                     cell['ready'] > 1 or cell['progress'] >= econ.FORGE_PERIOD or
-                    (cell['progress'] and (cell['ready'] or not forge_loaded(cell)))):
-                raise ValueError('Bad forge')
-        elif tile != '$':
+                    (cell['progress'] and (cell['ready'] or not processor_loaded(cell)))):
+                raise ValueError('Bad processor')
+        elif tile not in '$X':
             period = econ.BELT_PERIOD if tile in DIRECTIONS else econ.MINE_PERIOD
             if cell['level'] > len(upgrades(tile)) or cell['progress'] > period:
                 raise ValueError('Bad progress')
+
+        if tile == 'R' or tile in econ.MACHINES:
+            for item in econ.PRICES:
+                if type(cell.get(item,0)) != int or cell.get(item,0) < 0:
+                    raise ValueError('Bad input stock')
+    units = power.networks(s, neighbor)
+    if len(set(s['power'])) != len(s['power']) or any(u not in units.values() for u in s['power']):
+        raise ValueError('Bad assignments')
 
 
 class Store:
@@ -187,13 +282,23 @@ class Store:
             version, gen, state = json.loads(f.read())
         if type(gen) != int or gen <= 0 or type(state) != dict:
             raise ValueError('invalid record')
-        if version != 4:
+        if version != 5:
             raise ValueError('Unknown save')
-        # Earlier version 4 forges had no storage upgrades or sales counters.
-        if isinstance(state, dict) and isinstance(state.get('cells'), dict):
-            for cell in state['cells'].values():
-                if isinstance(cell, dict) and 'bars' in cell and 'level' not in cell:
-                    cell.update(level=0, sold=cell.get('sold', 0), earned=cell.get('earned', 0))
+        # Earlier v5 maps have the two mines reversed. Keep each mine's
+        # identity (including its power assignment) and never overwrite a build.
+        tiles = state['tiles']
+        if tiles[16] == 'U' and tiles[49] == 'C':
+            cells = state['cells']
+            layout = list(tiles)
+            layout[16], layout[49] = 'C', 'U'
+            cells['16'], cells['49'] = cells['49'], cells['16']
+            if tiles[28] == '.' and tiles[50] == 'B' and cells['50']['uid'] == 51:
+                layout[28], layout[50] = 'B', '.'
+                cells['28'] = cells.pop('50')
+            state['tiles'] = ''.join(layout)
+        if 'R' in tiles:
+            # Existing version 5 labs have inventory but no storage level.
+            state['cells'][str(tiles.index('R'))].setdefault('level', 0)
         validate(state)
         return gen, state
 
@@ -202,7 +307,7 @@ class Store:
         for slot in range(2):
             try:
                 gen, state = self.read(slot)
-            except (OSError, ValueError, TypeError, KeyError):
+            except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
                 continue
             if gen > self.generation:
                 self.generation, best = gen, state
@@ -223,7 +328,7 @@ class Store:
         gen = self.generation + 1
         slot = gen % 2
         with open(self.prefix + str(slot), 'w') as f:
-            f.write(json.dumps([4, gen, state]))
+            f.write(json.dumps([5, gen, state]))
             f.flush()
             if hasattr(os, 'fsync'):
                 os.fsync(f.fileno())
@@ -238,6 +343,9 @@ class Game:
     def __init__(self, store):
         self.store = store
         self.stock = store.load()
+        self.override = None
+        self.stock['power'] = self.stock['power'][:power.capacity(self.stock)]
+        self.units = power.networks(self.stock, neighbor)
         self.dirty = False
         self.new_walk()
         self.signal = self.seen = None
@@ -245,11 +353,13 @@ class Game:
 
     def link(self, status):
         self.status = status
+        self.idle_since = None
         self.last = self.base = self.step_base = None
         self.fields = {}
         self.field_times = {}
 
     def new_walk(self):
+        self.idle_since = None
         self.session = self.session_steps = 0
 
     def boost(self):
@@ -259,6 +369,13 @@ class Game:
         if updated['coins'] < 0:
             raise ValueError('Insufficient funds')
         self.store.save(updated)
+        layout_changed = self.stock['tiles'] != updated['tiles']
+        if layout_changed:
+            self.units = power.networks(updated, neighbor)
+        # Give layout, supply and power edits a fresh grace period.
+        if (layout_changed or self.stock['power'] != updated['power'] or
+                self.stock['cells'] != updated['cells']):
+            self.idle_since = None
         self.stock = updated
         self.dirty = False
 
@@ -269,9 +386,9 @@ class Game:
 
     def build(self, pos, tile, previous):
         tiles = self.stock['tiles']
-        if type(pos) != int or not 0 <= pos < len(tiles) or pos in FIXED:
-            raise ValueError('Mines are fixed')
-        if type(tile) != str or len(tile) != 1 or tile not in '.ESWN$BF':
+        if type(pos) != int or not 0 <= pos < len(tiles) or tiles[pos] in 'CIUX':
+            raise ValueError('Mines and the warehouse are fixed')
+        if type(tile) != str or len(tile) != 1 or tile not in '.ESWN$BFRTA':
             raise ValueError('Unknown building')
         if tiles[pos] == tile:
             return
@@ -279,6 +396,10 @@ class Game:
             raise ValueError('Map changed, try again')
         if tile in DIRECTIONS and neighbor(pos, DIRECTIONS.index(tile)) < 0:
             raise ValueError('Belt points off the map')
+        if tile == 'R' and 'R' in tiles:
+            raise ValueError('One research center per factory')
+        if tile == 'T' and 'steelmaking' not in self.stock['tech']:
+            raise ValueError('Research steelmaking first')
         rotating = previous in DIRECTIONS and tile in DIRECTIONS
         if previous != '.' and tile != '.' and not rotating:
             raise ValueError('Dismantle this building first')
@@ -289,7 +410,10 @@ class Game:
             updated['coins'] += refund(previous, removed)
         elif not rotating:
             updated['coins'] -= cost(tile)
+            updated['serial'] += 1
             updated['cells'][str(pos)] = building(tile)
+            updated['cells'][str(pos)]['uid'] = updated['serial']
+        power.reconcile(self.stock, updated, neighbor)
         if tile != '.':
             # A pending sale cannot pay for the building that triggers it.
             if updated['coins'] < 0:
@@ -301,14 +425,14 @@ class Game:
         # Stage transfers with placement so a failed save leaves cargo intact.
         for key, cell in updated['cells'].items():
             updated['cells'][key] = cell.copy()
-        self.clear_outputs(updated, self.belt_connections(updated), self.forge_connections(updated))
+        self.clear_outputs(updated, self.belt_connections(updated), self.processor_connections(updated))
 
     def move(self, pos, dest, tile):
         tiles = self.stock['tiles']
         if any(type(i) != int or not 0 <= i < len(tiles) for i in (pos, dest)):
             raise ValueError('Select squares on the map')
-        if pos in FIXED or dest in FIXED:
-            raise ValueError('Mines are fixed')
+        if tiles[pos] in 'CIUX' or tiles[dest] in 'CIUX':
+            raise ValueError('Mines and the warehouse are fixed')
         if tiles[pos] != tile or tile == '.':
             raise ValueError('Select the building again')
         if tiles[dest] != '.':
@@ -325,6 +449,7 @@ class Game:
             moved = moved.copy()
             moved.update(cargo='', progress=0)
         cells[str(dest)] = moved
+        power.reconcile(self.stock, updated, neighbor)
         self.finish_placement(updated)
         self.commit(updated)
 
@@ -335,39 +460,49 @@ class Game:
         cell = updated['cells'][str(pos)].copy()
         if level != cell.get('level') or bool(locked) != bool(cell.get('locked')):
             return  # Repeat request for a completed purchase.
+        requirement = power.gate(tile, cell)
+        if requirement and requirement not in updated['tech']:
+            raise ValueError('Research '+econ.RESEARCH[requirement]['name']+' first')
         price = upgrade_price(tile, cell)
         if price is None:
             raise ValueError('No upgrade available')
         updated['coins'] -= price
-        if locked:
-            cell['locked'] = 0
-        else:
-            cell['level'] += 1
+        cell['level'] += 1
         updated['cells'][str(pos)] = cell
         self.commit(updated)
 
-    def empty_chest(self, pos, serial):
-        if type(pos) != int or not 0 <= pos < WIDTH * HEIGHT or self.stock['tiles'][pos] != 'B':
-            raise ValueError('Select a chest')
+    def empty_chest(self, pos, serial, item=None, amount=None, uid=None):
+        tile = 'B' if item is None else 'R'
+        if type(pos) != int or not 0 <= pos < WIDTH * HEIGHT or self.stock['tiles'][pos] != tile:
+            raise ValueError('Select the storage again')
         if type(serial) != int or serial != self.stock.get('empty_serial', 0):
-            raise ValueError('Chest already emptied. Check the current contents.')
+            raise ValueError('Inventory changed. Check the current contents.')
         updated = self.edit()
         for key, original in self.stock['cells'].items():
             updated['cells'][key] = original.copy()
         cell = updated['cells'][str(pos)]
-        if not chest_material(cell):
-            return
-        count, payout = chest_totals(cell)
-        for name in econ.PRICES:
-            if name in cell:
-                cell[name] = 0
-        cell['material'] = ''
+        if tile == 'R':
+            if type(item) != str or item not in lab_stock(cell):
+                raise ValueError('Select a stored lab material')
+            if amount != cell[item] or uid != cell['uid']:
+                raise ValueError('Lab stock changed. Check the current quantity.')
+            count = cell[item]
+            payout = count * econ.overflow_price(item)
+            cell[item] = 0
+        else:
+            if not chest_material(cell):
+                return
+            count, payout = chest_totals(cell)
+            for name in econ.PRICES:
+                if name in cell:
+                    cell[name] = 0
+            cell['material'] = ''
         cell['sold'] += count
         cell['earned'] += payout
         updated['coins'] += payout
         updated['empty_serial'] = serial + 1
         # A waiting item belongs to the next load, never to the sale above.
-        self.clear_outputs(updated, self.belt_connections(updated), self.forge_connections(updated))
+        self.clear_outputs(updated, self.belt_connections(updated), self.processor_connections(updated))
         self.commit(updated)
 
     def add_funds(self, units):
@@ -380,9 +515,93 @@ class Game:
     def reset_inventory(self):
         self.store.clear()
         self.stock = initial()
+        self.units = power.networks(self.stock, neighbor)
+        self.override = None
         self.dirty = False
         # Keep the BLE connection and baselines to avoid re-crediting old steps.
         self.new_walk()
+
+    def slots(self):
+        return self.override or power.capacity(self.stock)
+
+    def set_slots(self, count):
+        if count is not None and (type(count) != int or count < 1):
+            raise ValueError('Use a positive number of slots')
+        limit = count or power.capacity(self.stock)
+        if len(self.stock['power']) > limit:
+            updated = self.edit()
+            updated['power'] = updated['power'][:limit]
+            self.commit(updated)
+        self.override = count
+
+    def assign(self, uid, on, replace=None):
+        if type(uid) != int or type(on) != bool or uid not in self.units.values():
+            raise ValueError('Select a current power unit')
+        active = self.stock['power'][:]
+        if on == (uid in active):
+            return
+        if on:
+            if any(self.stock['cells'][str(i)].get('locked')
+                   for i, group in self.units.items() if group == uid):
+                raise ValueError('Research this mine first')
+            if len(active) >= self.slots():
+                if self.slots() == 1 and replace is None:
+                    replace = active[0]
+                if type(replace) != int or replace not in active:
+                    raise ValueError('Choose a powered unit to release')
+                active.remove(replace)
+            active.append(uid)
+        else:
+            active.remove(uid)
+        updated = self.edit()
+        updated['power'] = active
+        self.commit(updated)
+
+    def configure(self, pos, uid, choice):
+        if type(pos) != int or type(uid) != int or type(choice) != str:
+            raise ValueError('Select a building and project')
+        updated = self.edit()
+        cell = updated['cells'].get(str(pos))
+        if not cell or cell['uid'] != uid:
+            raise ValueError('Select the building again')
+        cell = cell.copy()
+        tile = updated['tiles'][pos]
+        if tile == 'R':
+            if choice and (choice not in econ.RESEARCH or choice in updated['tech'] or
+                           any(k not in updated['tech'] for k in econ.RESEARCH[choice]['requires'])):
+                raise ValueError('Research prerequisites first')
+            if choice == cell['project']:
+                return
+            if cell['project']:
+                cell['work_'+cell['project']] = cell['progress']
+                cell['fraction_'+cell['project']] = cell.get('fraction',0)
+            cell.update(project=choice, progress=cell.pop('work_'+choice,0),
+                        fraction=cell.pop('fraction_'+choice,0))
+        elif choice in econ.MACHINES.get(tile, ()):
+            if choice in econ.RECIPE_TECH and econ.RECIPE_TECH[choice] not in updated['tech']:
+                raise ValueError('Research the recipe first')
+            if cell['progress'] or cell['ready']:
+                raise ValueError('Finish the current batch and clear its output first')
+            cell['recipe'] = choice
+        else:
+            raise ValueError('Unknown recipe')
+        updated['cells'][str(pos)] = cell
+        self.commit(updated)
+
+    def buy_gold(self, count, previous):
+        if type(count) != int or count <= 0 or type(previous) != int or previous != self.stock['gold']:
+            raise ValueError('Check the current warehouse balance')
+        updated = self.edit()
+        updated['gold'] += count
+        if updated['gold'] > econ.GOLD_GOAL:
+            raise ValueError('Warehouse capacity exceeded')
+        updated['coins'] -= count * econ.GOLD_PRICE
+        self.commit(updated)
+
+    def powered(self, stock, pos, units=None):
+        if units is None:
+            units = self.units
+        return units.get(pos) in stock['power']
 
     def mine_output(self, pos):
         tiles = self.stock['tiles']
@@ -393,7 +612,7 @@ class Game:
                 continue
             if tiles[dest] == 'B':
                 return self.stock['cells'][str(dest)]
-            if tiles[dest] == DIRECTIONS[d] and belt is None:
+            if tiles[dest] == DIRECTIONS[d] and belt is None and self.powered(self.stock, dest):
                 belt = self.stock['cells'][str(dest)]
         return belt
 
@@ -406,11 +625,15 @@ class Game:
             dest['cargo'] = resource
             return True
         price = econ.PRICES[resource]
-        if 'bars' in dest:
-            if resource not in econ.RECIPES['iron_bar']:
+        if 'project' in dest or 'bars' in dest:
+            if 'project' in dest:
+                if not dest.get(resource, 0) and len(lab_stock(dest)) >= 2:
+                    return False
+            elif resource not in econ.RECIPES[dest['recipe']]:
                 return False
-            if dest[resource] < econ.FORGE_CAPACITIES[dest['level']]:
-                dest[resource] += 1
+            limit = econ.FORGE_CAPACITIES[dest['level']]
+            if dest.get(resource, 0) < limit:
+                dest[resource] = dest.get(resource, 0) + 1
                 return True
             price = econ.overflow_price(resource)
         elif 'coal' in dest:
@@ -426,24 +649,30 @@ class Game:
         stock['coins'] += price
         return True
 
-    def belt_connections(self, stock):
+    def belt_connections(self, stock, outputs=None):
         tiles, cells = stock['tiles'], stock['cells']
+        units = self.units if stock is self.stock else power.networks(stock, neighbor)
         belts = []
         for i, tile in enumerate(tiles):
-            if tile not in DIRECTIONS:
+            if tile not in DIRECTIONS or not self.powered(stock, i, units):
                 continue
             d = DIRECTIONS.index(tile)
             end, start = neighbor(i, d), neighbor(i, (d+2)%4)
-            dest = cells.get(str(end)) if end not in FIXED else None
-            source = cells[str(start)] if start >= 0 and tiles[start] == 'B' else None
-            belts.append((cells[str(i)], dest, source))
+            dest = cells[str(end)] if end >= 0 and tiles[end] not in '.CIUX' else None
+            belt = cells[str(i)]
+            if outputs is not None and start >= 0 and tiles[start] == 'B':
+                if start not in outputs:
+                    outputs[start] = (cells[str(start)], [None] * 4)
+                outputs[start][1][d] = belt
+            belts.append((belt, dest))
         return belts
 
-    def forge_connections(self, stock):
+    def processor_connections(self, stock):
         tiles, cells = stock['tiles'], stock['cells']
-        forges = []
+        units = self.units if stock is self.stock else power.networks(stock, neighbor)
+        processors = []
         for i, tile in enumerate(tiles):
-            if tile != 'F':
+            if tile not in econ.MACHINES or not self.powered(stock, i, units):
                 continue
             chests, belts = [], []
             for d in range(4):
@@ -452,91 +681,137 @@ class Game:
                     continue
                 if tiles[j] == 'B':
                     chests.append(cells[str(j)])
-                elif tiles[j] == DIRECTIONS[d]:
+                elif tiles[j] == DIRECTIONS[d] and self.powered(stock, j, units):
                     belts.append(cells[str(j)])
-            forges.append((cells[str(i)], chests + belts))
-        return forges
+            processors.append((cells[str(i)], chests + belts))
+        return processors
 
     def machines(self):
         mines = []
-        for i, tile in FIXED.items():
+        for i, tile in enumerate(self.stock['tiles']):
+            if tile not in RESOURCES or not self.powered(self.stock, i):
+                continue
             cell = self.stock['cells'][str(i)]
             dest = self.mine_output(i)
             if dest and not cell['locked']:
                 mines.append((cell, dest, RESOURCES[tile]))
-        return mines, self.belt_connections(self.stock), self.forge_connections(self.stock)
+        outputs = {}
+        belts = self.belt_connections(self.stock, outputs)
+        return mines, belts, self.processor_connections(self.stock), outputs
 
-    def clear_outputs(self, stock, belts, forges):
+    def clear_outputs(self, stock, belts, processors):
         # Finish the current batch before accepting new deliveries.
-        for cell, _ in forges:
+        for cell, _ in processors:
             if cell['progress'] == econ.FORGE_PERIOD:
-                for k, n in econ.RECIPES['iron_bar'].items():
+                for k, n in econ.RECIPES[cell['recipe']].items():
                     cell[k] -= n
                 cell.update(progress=0, ready=1, bars=cell['bars']+1)
         # Only finished cargo moves. An incoming item starts at zero progress.
         changed = True
         while changed:
             changed = False
-            for cell, dest, _ in belts:
+            for cell, dest in belts:
                 if cell['progress'] == econ.BELT_PERIOD and self.deliver(stock, dest, cell['cargo']):
                     cell.update(progress=0, cargo='', delivered=cell['delivered']+1)
                     changed = True
 
-            for cell, outputs in forges:
+            for cell, outputs in processors:
                 if cell['ready']:
                     for dest in outputs:
-                        if self.deliver(stock, dest, 'iron_bar'):
+                        if self.deliver(stock, dest, cell['recipe']):
                             cell['ready'] = 0
                             break
 
-    def transfer(self, mines, belts, forges):
-        self.clear_outputs(self.stock, belts, forges)
+    def transfer(self, mines, belts, processors, outputs):
+        self.clear_outputs(self.stock, belts, processors)
         for cell, dest, resource in mines:
             if cell['progress'] == econ.MINE_PERIOD and self.deliver(self.stock, dest, resource):
                 cell.update(progress=0, depth=cell['depth']+1)
-        for cell, _, source in belts:
-            if not source or cell['cargo']:
-                continue
-            resource = chest_material(source)
-            if resource == 'mixed':
-                resource = 'coal' if source['coal'] else 'iron'
-            if resource and source.get(resource, 0):
-                if chest_material(source) != 'mixed':
+        # Clockwise from the last successful pull, independent of map scan
+        # order. Keep the cursor when empty, blocked, moved or disconnected.
+        for source, exits in outputs.values():
+            first = source.get('next_output', 0)
+            for offset in range(4):
+                direction = (first + offset) % 4
+                belt = exits[direction]
+                if belt is None or belt['cargo']:
+                    continue
+                resource = chest_material(source)
+                if resource == 'mixed':
+                    resource = 'coal' if source['coal'] else 'iron'
+                elif resource:
                     source['material'] = resource
+                if not resource or not source.get(resource, 0):
+                    break
                 source[resource] -= 1
-                cell['cargo'] = resource
+                belt['cargo'] = resource
+                source['next_output'] = (direction + 1) % 4
 
     def advance(self, distance):
         # Each belt holds one real item. Split at completion boundaries to
         # give batched FTMS packets the same result as individual readings.
-        mines, belts, forges = self.machines()
-        self.transfer(mines, belts, forges)
+        mines, belts, processors, outputs = self.machines()
+        self.transfer(mines, belts, processors, outputs)
         # 24 ticks per cm make even the fastest tier's cycle exact.
         # Work is in 1/48 cm units so a 1.5x mine never loses a fraction.
         clocks = [(c, econ.MINE_PERIOD, int(2 * econ.MINE_SPEEDS[c['level']]))
                   for c, _, _ in mines]
         clocks.extend((c, econ.BELT_PERIOD, 2 * econ.BELT_SPEEDS[c['level']])
-                      for c, _, _ in belts)
-        clocks.extend((c, econ.FORGE_PERIOD, 2) for c, _ in forges)
+                      for c, _ in belts)
+        clocks.extend((c, econ.FORGE_PERIOD, 2) for c, _ in processors)
+        tiles = self.stock['tiles']
+        lab = None
+        if 'R' in tiles and self.powered(self.stock, tiles.index('R')):
+            lab = self.stock['cells'][str(tiles.index('R'))]
+            if lab['project']:
+                project = econ.RESEARCH[lab['project']]
+                chests = lab_chests(self.stock, tiles.index('R'))
+                target = project['distance'] * 100
+                boundary = refill_lab(lab, chests, project['inputs'], target)
+                clocks.append((lab, target, 2))
+        progressed = False
         ticks = distance * 24
         while ticks:
             step = ticks
             running = []
             for cell, period, speed in clocks:
-                if 'bars' in cell and (cell['ready'] or not forge_loaded(cell)):
+                if cell is lab:
+                    if not lab['project'] or not boundary:
+                        continue
+                    period = boundary
+                if 'bars' in cell and (cell['ready'] or not processor_loaded(cell)):
                     continue
                 left = (period - cell['progress']) * 48 - cell.get('fraction', 0)
                 if left <= 0 or ('cargo' in cell and not cell['cargo']):
                     continue
                 step = min(step, (left + speed - 1) // speed)
                 running.append((cell, period, speed))
+            # Even a fraction of a production cycle counts as useful walking.
+            if running:
+                progressed = True
             for cell, period, speed in running:
                 work = cell.get('fraction', 0) + step * speed
                 whole, fraction = divmod(work, 48)
-                cell['progress'] = min(period, cell['progress'] + whole)
+                before = cell['progress']
+                cell['progress'] = min(period, before + whole)
+                if cell is lab and cell['progress'] == period:
+                    # Charge only the ingredients whose thresholds were crossed.
+                    for item, total in project['inputs'].items():
+                        lab[item] -= period * total // target - before * total // target
                 cell['fraction'] = fraction if cell['progress'] < period else 0
             ticks -= step
-            self.transfer(mines, belts, forges)
+            if lab and lab['project'] and lab['progress'] == target:
+                name = lab['project']
+                self.stock['tech'].append(name)
+                lab.update(project='', progress=0)
+                if name in ('iron_mining','copper_mining'):
+                    symbol = 'I' if name == 'iron_mining' else 'U'
+                    if symbol in tiles:
+                        self.stock['cells'][str(tiles.index(symbol))]['locked'] = 0
+            self.transfer(mines, belts, processors, outputs)
+            if lab and lab['project']:
+                boundary = refill_lab(lab, chests, project['inputs'], target)
+        return progressed
 
     def receive(self, packet, now):
         data = decode(packet)
@@ -544,6 +819,9 @@ class Game:
             if key in data:
                 self.field_times[key] = now
         self.fields.update(data)
+        walking = self.status == 'connected' and self.fields.get('speed_kmh', 0) > 0
+        if not walking or self.last is None or now - self.last >= RULES['stale_ms']:
+            self.idle_since = None
         self.last = now
         delta = 0
         if 'distance_m' in data:
@@ -563,7 +841,10 @@ class Game:
         if delta <= 0:
             return
         self.session += delta
-        self.advance(delta * (100 + self.boost()))
+        if self.advance(delta * (100 + self.boost())):
+            self.idle_since = None
+        elif walking and self.idle_since is None:
+            self.idle_since = now
         self.dirty = True
 
     def checkpoint(self):
@@ -580,12 +861,21 @@ class Game:
         if stale:
             pad['speed_kmh'] = 0
         stock = self.stock.copy()
+        stock['stalled'] = (not stale and self.status == 'connected' and
+                            pad.get('speed_kmh', 0) > 0 and self.idle_since is not None and
+                            now - self.idle_since >= RULES['stall_ms'])
         stock['cells'] = {}
         for key, original in self.stock['cells'].items():
             tile = stock['tiles'][int(key)]
             cell = original.copy()
+            unit = self.units.get(int(key))
+            if unit is not None:
+                cell.update(unit=unit, powered=unit in stock['power'])
+            requirement = power.gate(tile, cell)
+            if requirement and requirement not in stock['tech']:
+                cell['requires'] = requirement
             cell['price'] = upgrade_price(tile, cell)
-            if tile not in RESOURCES:
+            if tile not in 'CIUX':
                 cell['refund'] = refund(tile, cell)
             if tile == 'B':
                 cell['capacity'] = capacity(cell)
@@ -593,17 +883,28 @@ class Game:
                 cell['count'], cell['payout'] = chest_totals(cell)
                 if cell['price'] is not None:
                     cell['next_capacity'] = econ.CHEST_CAPACITIES[cell['level']+1]
-            elif tile == 'F':
-                cell['target'] = econ.FORGE_PERIOD
+            elif tile == 'R' or tile in econ.MACHINES:
+                if tile == 'R':
+                    cell['target'] = econ.RESEARCH[cell['project']]['distance']*100 if cell['project'] else 0
+                    cell['stocked'] = lab_stock(cell)
+                    nearby = {}
+                    for chest in lab_chests(self.stock, int(key)):
+                        for item in econ.PRICES:
+                            if chest.get(item, 0):
+                                nearby[item] = nearby.get(item, 0) + chest[item]
+                    cell['nearby'] = nearby
+                else:
+                    cell['loaded'] = processor_loaded(cell)
+                    cell['target'] = econ.FORGE_PERIOD
                 cell['capacity'] = econ.FORGE_CAPACITIES[cell['level']]
                 if cell['price'] is not None:
                     cell['next_capacity'] = econ.FORGE_CAPACITIES[cell['level']+1]
-            elif tile != '$':
+            elif tile not in '$X':
                 cell['target'] = econ.BELT_PERIOD if tile in DIRECTIONS else econ.MINE_PERIOD
                 if tile in RESOURCES:
-                    cell['active'] = not cell['locked'] and self.mine_output(int(key)) is not None
+                    cell['active'] = cell['powered'] and not cell['locked'] and self.mine_output(int(key)) is not None
             stock['cells'][key] = cell
-        stock.update(empty_serial=stock.get('empty_serial', 0), boost=self.boost(), belt=econ.BUILD_COSTS['belt'],
+        stock.update(slots=self.slots(), override=self.override, empty_serial=stock.get('empty_serial', 0), boost=self.boost(), belt=econ.BUILD_COSTS['belt'],
                      chest=econ.BUILD_COSTS['chest'], shop=econ.BUILD_COSTS['shop'],
                      forge=econ.BUILD_COSTS['forge'], prices=econ.PRICES, materials=econ.MATERIALS,
                      overflow_prices={k: econ.overflow_price(k) for k in econ.PRICES},

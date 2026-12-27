@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--amber:#ffcd73;--edge:#514e44;--muted:#bdb7a5}
 body{margin:0;background:#141719;color:#f3eada;font:15px system-ui,sans-serif}
-main{width:min(1040px,95%);margin:18px auto}
+main{width:min(1256px,calc(100% - 24px));margin:18px auto}
 header,h1,.row,footer,.actions,.tools{display:flex;align-items:center;gap:10px}
 h1{font-size:clamp(21px,4vw,30px);letter-spacing:-1px;margin:0}
 svg,#coins,#boost,output{color:var(--amber)}
@@ -14,7 +14,8 @@ strong{font:bold 12px monospace;letter-spacing:1px;text-transform:uppercase;bord
 #padSteps,#padDistance{font-size:12px;letter-spacing:0;color:var(--muted)}
 .metrics b{display:block;font:750 26px system-ui;color:#fff6e5;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 small{font-size:14px;letter-spacing:0;text-transform:none}
-.scene{border-block:2px solid #0d0f10;background:#625a43}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:1fr auto;grid-template-areas:"map tools" "map hint";background:#1b1f21;border-block:2px solid #0d0f10}
+.scene{grid-area:map;align-self:center;min-width:0;background:#625a43}
 canvas{display:block;width:100%;cursor:crosshair;touch-action:manipulation}
 output{float:right;color:#ffdc9d}
 meter{width:100%;display:block;height:10px;margin:9px 0;appearance:none;background:#111415;border-radius:3px}
@@ -26,7 +27,34 @@ button.active,#buy:enabled{background:var(--amber);color:#25201a;border-color:#f
 #move.active{background:#83dfd2;border-color:#a6f4e9}
 #remove.active{background:#ff9388;border-color:#ffafa3}
 button:disabled{color:#aaa497;cursor:default;background:#2a2c2c;border-color:#494a42}
-.tools{background:#1b1f21;padding:10px 2%;flex-wrap:wrap}
+.tools{grid-area:tools;flex-direction:column;align-items:stretch;gap:7px;padding:12px;border-left:1px solid var(--edge)}
+.tools button{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1;padding:6px 11px;min-height:34px}
+.tools button span{font:600 13px monospace;color:var(--amber)}
+.tools button.active span{color:inherit}
+.tools kbd{border:1px solid currentColor;border-radius:4px;padding:1px 5px;font:12px monospace;opacity:.75}
+.tools #belt,.tools #remove{margin-top:6px}
+.tools #remove:not(.active){color:#ffb89e}
+#hint{grid-area:hint;align-self:stretch;padding:10px 12px;min-height:92px;font-size:13px;line-height:1.35;color:var(--muted);border-top:1px solid var(--edge)}
+#stall:not(:empty){padding:8px 2%;color:#ffb9af;background:#481f21;font-weight:700;font-size:14px}
+@media(max-width:1249px){
+.workbench{grid-template-columns:minmax(0,1fr) 184px;grid-template-areas:"map tools" "hint hint"}
+.tools{gap:5px;padding:8px}
+.tools button{font-size:13px;min-height:30px;padding:4px 8px}
+.tools button span{font-size:12px}
+#hint{min-height:0;padding:7px 12px}
+}
+@media(max-width:939px){
+main{width:95%}
+.workbench{grid-template-columns:1fr;grid-template-areas:"map" "tools" "hint"}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(141px,1fr));border-left:0}
+.tools button{min-height:38px}
+.tools #belt,.tools #remove{margin-top:0}
+}
+@media(max-width:420px){
+.tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tools button{font-size:12px;padding:4px 6px}
+.tools button span{font-size:11px}
+}
 #walk{margin-left:auto}
 #error{padding:10px 2%;color:#ddd3bb;font-size:14px;background:#191c1d}
 #error{color:#ff9982}
@@ -57,7 +85,6 @@ button{font-size:12px;padding:9px 6px}
 .metrics>div:nth-child(odd){border:none;padding:0}
 #hint{font-size:12px}
 }
-#hint{width:100%;font-size:13px;color:var(--muted)}
 .inspector{display:grid;grid-template-columns:minmax(145px,auto) 1fr auto;align-items:center;gap:18px;padding:16px 2%;min-height:115px}
 #location{font:700 13px monospace;color:var(--amber)}
 #description{font-size:14px;color:var(--muted);margin-top:5px}
@@ -106,3 +133,20 @@ button{font-size:12px;padding:9px 6px}
 
 #speedChoice{min-height:42px;padding:6px 10px;background:#141719;color:white;border:1px solid #68665a;border-radius:5px;font:inherit}
 #resumePad:enabled,#setSpeed:enabled{background:var(--amber);color:#191914}
+#powerBar{border:2px solid var(--edge);padding:9px 2%;background:#191f20}
+#powerBar.free{border-color:var(--amber)}
+#powerCount,#warehouse,dialog h3{color:var(--amber)}
+#research{margin-left:auto}
+#assignments span{display:flex}
+#assignments button{font-size:13px;padding:7px}
+#togglePower{padding:13px 16px;background:#ffcf73;color:#292213}
+#slots{display:inline-block;width:6em;padding:7px;margin:0}
+dialog{width:min(490px,88vw);max-height:76vh;border:1px solid #736850;border-radius:12px;background:#202627;color:#fff4db}
+dialog::backdrop{background:#080b0bba}
+dialog form{float:right}
+dialog h2{padding:8px 0 18px}
+dialog h3{font-size:14px;margin:14px 0 0}
+#options{display:grid;gap:8px;clear:both}
+#options button{text-align:left;padding:12px}
+#options small{display:block;font-weight:400;margin-top:4px}
+#options .current{border-color:#79dac6;color:#99ead7}

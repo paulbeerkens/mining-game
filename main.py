@@ -1,5 +1,6 @@
 import asyncio
 import gc
+import economy as econ
 import json
 import os
 import sys
@@ -15,7 +16,12 @@ ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/style.css': ('style.css', 'text/css')}
 
 
+mcu_temperature = None
 if BOARD:
+    try:
+        from esp32 import mcu_temperature
+    except ImportError:
+        pass
     import machine
     import network
     previous = time.ticks_ms()
@@ -34,7 +40,7 @@ else:
         return int((time.monotonic()-start)*1000)
 
 
-wifi_rssi = wifi_seen = None
+wifi_rssi = wifi_seen = chip_c = None
 flash_at_start = None
 
 
@@ -46,6 +52,14 @@ def sample_wifi(wlan, now):
         return
     if value is not None:
         wifi_rssi, wifi_seen = value, now
+
+
+def sample_temperature():
+    global chip_c
+    try:
+        chip_c = mcu_temperature() if mcu_temperature is not None else None
+    except (OSError, RuntimeError, ValueError):
+        chip_c = None
 
 
 def flash_space():
@@ -70,11 +84,11 @@ def storage_report():
             size = entry[3] if len(entry) > 3 else os.stat(path)[6]
             if path.startswith('/lib/'):
                 group = 'libraries'
-            elif path in ('/factory.save4-0', '/factory.save4-1'):
+            elif path in ('/factory.save5-0', '/factory.save5-1'):
                 group = 'saves'
             elif path in ('/index.html', '/style.css', '/game.js'):
                 group = 'web'
-            elif path in ('/factory.py', '/economy.py', '/main.py', '/inputs.py', '/pad_control.py', '/settings.py'):
+            elif path in ('/factory.py', '/power.py', '/cleanup_saves.py', '/economy.py', '/main.py', '/inputs.py', '/pad_control.py', '/settings.py'):
                 group = 'code'
             else:
                 group = 'other'
@@ -87,7 +101,7 @@ def stats():
     info = dict(uptime=clock()//1000)
     if BOARD:
         free, total = flash_space()
-        info.update(heap=gc.mem_free(), flash=free, flash_total=total,
+        info.update(chip_c=chip_c, heap=gc.mem_free(), flash=free, flash_total=total,
                     flash_at_start=flash_at_start, mhz=machine.freq()//1000000,
                     wifi=wifi_rssi, wifi_age_s=None if wifi_seen is None else (clock()-wifi_seen)//1000)
     return info
@@ -134,6 +148,14 @@ async def request(reader, writer):
     debug = sim is not None or hardware_debug
     status = '200 OK'
     try:
+        if not debug and game.override is not None:
+            game.set_slots(None)
+        if method == 'GET' and path == '/api/catalog':
+            catalog = dict(research=econ.RESEARCH, recipes=econ.RECIPES, machines=econ.MACHINES,
+                           gates=econ.RECIPE_TECH, costs=econ.BUILD_COSTS,
+                           gold_price=econ.GOLD_PRICE, goal=econ.GOLD_GOAL)
+            await send(writer, status, 'application/json', json.dumps(catalog).encode())
+            return
         if method == 'GET' and path == '/api/storage' and BOARD and hardware_debug:
             await send(writer, status, 'application/json', json.dumps(storage_report()).encode())
             return
@@ -147,10 +169,19 @@ async def request(reader, writer):
                 reply = await pad_control.command(data)
                 await send(writer, status, 'application/json', json.dumps(reply).encode())
                 return
-            if path == '/api/upgrade':
+            if path == '/api/power':
+                game.assign(data.get('uid'), data.get('on'), data.get('replace'))
+            elif path == '/api/slots' and debug and 'count' in data:
+                game.set_slots(data['count'])
+            elif path == '/api/configure':
+                game.configure(data.get('pos'), data.get('uid'), data.get('choice'))
+            elif path == '/api/gold':
+                game.buy_gold(data.get('count'), data.get('previous'))
+            elif path == '/api/upgrade':
                 game.buy(data.get('pos'), data.get('tile'), data.get('level'), data.get('locked', False))
             elif path == '/api/empty':
-                game.empty_chest(data.get('pos'), data.get('serial'))
+                game.empty_chest(data.get('pos'), data.get('serial'), data.get('item'),
+                                 data.get('amount'), data.get('uid'))
             elif path == '/api/cash' and debug:
                 game.add_funds(data.get('units'))
             elif path == '/api/reset' and debug and data.get('confirm') is True:
@@ -201,9 +232,11 @@ async def main():
     revision = 0
     if BOARD:
         import settings
+        from cleanup_saves import remove_old_saves
+        remove_old_saves()
         flash_at_start = flash_space()[0]
         hardware_debug = getattr(settings, 'DEBUG_TOOLS', True)
-        host, port, prefix, mode = '0.0.0.0', 80, 'factory.save4-', 'ESP32-C5'
+        host, port, prefix, mode = '0.0.0.0', 80, 'factory.save5-', 'ESP32-C5'
         # DHCP and mDNS read the hostname when Wi-Fi starts.
         hostname = getattr(settings, 'HOSTNAME', 'mining-game')
         network.hostname(hostname)
@@ -214,7 +247,7 @@ async def main():
         import argparse
         p = argparse.ArgumentParser()
         p.add_argument('--port', type=int, default=8000)
-        p.add_argument('--save', default='factory.save4-')
+        p.add_argument('--save', default='factory.save5-')
         p.add_argument('--replay')
         p.add_argument('--rate', type=float, default=1)
         args = p.parse_args()
@@ -250,6 +283,7 @@ async def main():
                 ip = wlan.ifconfig()[0] if wlan.isconnected() else None
                 if ip and (ip != address or now >= next_wifi_sample):
                     sample_wifi(wlan, now)
+                    sample_temperature()
                     next_wifi_sample = now + 5000
                 if ip != address:
                     address = ip

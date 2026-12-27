@@ -20,6 +20,9 @@ if [[ ! -x $mpremote ]]; then
 fi
 board=("$mpremote" connect "$PORT")
 
+echo "Removing obsolete save slots on the board..."
+"${board[@]}" run cleanup_saves.py
+
 echo "Checking MicroPython and Bluetooth support on $PORT..."
 status=$("${board[@]}" exec '
 try:
@@ -32,11 +35,12 @@ if [[ $status == *missing* ]]; then
 fi
 
 echo 'Uploading settings and game files...'
-"${board[@]}" fs cp settings.py economy.py factory.py inputs.py pad_control.py index.html style.css game.js :/
+"${board[@]}" fs cp cleanup_saves.py settings.py economy.py power.py factory.py inputs.py pad_control.py index.html style.css game.js :/
 
 if [[ $mode == install ]]; then
     echo 'Installing main.py for automatic startup...'
     "${board[@]}" fs cp main.py :main.py
+    "${board[@]}" exec 'import settings; print("Local URL: http://%s.local/" % getattr(settings, "HOSTNAME", "mining-game"))'
     "${board[@]}" reset
     echo 'Installed. The board will start Walking Factory whenever it powers on.'
 else

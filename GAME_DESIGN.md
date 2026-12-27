@@ -2,55 +2,80 @@
 
 ## Playable factory
 
-Walking powers a persistent top-down factory. Only mines are fixed.
-The coal mine feeds a five-item chest on its right. Iron starts locked.
-Players build independent chest buffers, directional belts and $0.035 shops.
-Each belt holds one item and advances at its own rate. A wooden belt
-needs five production metres per tile. Iron, steel and advanced steel run at 3×, 8× and 24×
-that speed. A blocked output holds its cargo until space is available.
-Inspecting a square shows only that building's information and upgrades.
-Mine depth advances one metre per item. Research will eventually gate
-higher levels.
+Walking distance powers a persistent 12 × 7 factory. The coal, copper and
+iron mines and the gold warehouse are fixed. A new game starts with a
+powered coal mine at E2 and a 100-item chest at E3. Copper is at B5
+and iron is at J2. Coal sells for $0.001 at a shop,
+iron ore for $0.002 and iron bars for $0.005. Overflow pays 10% of shop
+value. Prices are integer units of $0.00001. Dismantling refunds 90% of
+building and upgrade purchases.
 
-Chests accept a single item type until explicitly cleared. The inspector
-shows the payout for selling all contents at the overflow price. A waiting
-delivery can enter as soon as the sale releases the type lock.
+Only new walking distance advances work. Multiply it by 1 + 0.1 × incline
+percentage, clamped to 0–9% incline. Retain partial progress across walks.
+Display actual speed and distance. A starting mine needs 10 production
+metres per item. A wooden belt holds one item and needs 5 metres per tile.
+Iron, steel and titanium belts run at 3×, 8× and 24× respectively.
 
-| Item | Shop | Chest overflow (10%) |
-|---|---:|---:|
-| Coal | $0.0010 | $0.0001 |
-| Iron ore | $0.0020 | $0.0002 |
-| Iron bar | $0.0050 | $0.0005 |
+## Power
 
-The engine counts integer units of $0.00001. A level 1 mine needs 10
-production metres per item. Multiply new distance by 1 + 0.1 × incline percentage,
-clamped to 0–9% incline. Keep partial progress across walks. The HUD
-reports unmodified walking speed and distance.
+Each mine, research center, forge, furnace, factory or connected conveyor
+network uses one slot while assigned. Shops and chests are passive. Walking
+pauses and blocked outputs leave assignments intact. Direct mine or processor
+output to a belt requires that belt to be powered. Passive storage lets
+players alternate production, transport and processing with limited power.
 
-At 1 mph and 0% incline, the starting chest fills at 50 m. At 1,550 m
-the player can buy a $0.015 belt. Place it facing east beside the chest
-and save for a $0.035 shop at 5,060 m total. Dismantling returns 90% of
-the base and upgrade costs. Chest upgrades reach 10,000 items. The Prices
-button beside the balance compares shop and overflow prices per item.
+Chests serve outward belts in clockwise order, beginning east and skipping
+unpowered or occupied exits. Each successful transfer advances the stored
+direction. The chest remembers its turn across empty periods and saves.
+Separate routes still consume separate slots.
 
-At 1 mph and 0% incline, following the belt and shop purchases above with
-no other spending makes iron affordable at 8,275 m (about two hours after the coal shop).
-The $0.327 iron unlock will eventually belong to a research system.
-Buying a $0.005 chest for iron at 8,325 m earns $0.0074 in overflow
-before the iron shop opens at 8,755 m, 20 m sooner than skipping the chest.
+A belt connects to the belt it points into. Side contact alone never joins
+routes. Use the oldest surviving placement as anchor. When a route splits,
+the section containing that anchor inherits power. Merging powered networks
+retains the earlier assignment. The debug capacity override is temporary.
+Reducing capacity releases the newest assignments first.
 
-## Forge
+## Research and progression
 
-With both shops running at 1 mph and 0% incline, the $1.455 forge becomes
-affordable at 13,570 m, about three hours after the iron shop opens.
-Belts supply coal and iron ore. The forge starts with 100 slots per input.
-Paid upgrades expand both limits together up to 10,000 each. Surplus inputs
-sell for 10% of their shop price, even when the output is blocked. The tile shows compact Fe and C counts. It waits for both inputs, then
-uses one coal and one ore per bar every 10 production metres. Finished bars
-go to a compatible adjacent chest first or an outward belt leading to a shop.
-If neither can accept a bar, the forge holds it and pauses.
+One lab costs $0.050 and holds two types with 100 items per type initially.
+Its tile shows compact counts. Full buffers sell surplus at overflow prices.
+A third material waits for space. Players can sell either stored type.
+Powered belts can supply an unpowered lab. While walking, a powered lab
+also draws project materials from edge-adjacent chests. Each production
+metre advances active research by one research meter. Consume each input
+in proportion to total progress, rounding the number consumed down to whole
+items. Each ingredient must be available to advance its next share. For
+iron mining, 22 coal supports 22% progress. Refill as space opens, pause
+when a required input runs out and resume without charging twice.
+Completed projects are permanent.
 
-Gold mining will start locked when added. Advanced recipes are future work.
+| Milestone | Condition | Example total distance at 0% incline |
+|---|---|---:|
+| Coal shop | $0.035 after first belt | 6,000 m |
+| Lab | After selling the first full chest | 6,500 m |
+| Start iron mining research | Deliver 100 coal | 8,000 m |
+| Unlock iron | 3,219 research meters | 11,219 m |
+| Power II | Deliver 50 iron ore, earn 402 research meters | 12,371 m |
+
+The README gives the exact route. Research replaces the cash iron unlock.
+Power II requires iron mining. Later projects provide up to eight slots.
+Conveyor materials require research and a purchase for each upgraded tile.
+Chest, forge and lab capacities start at 100 per input. The first expansion to
+250 is available immediately. Chest and shared forge/lab technologies unlock 500, 1,000,
+2,500, 5,000 and 10,000. Each upgrade still costs money.
+
+## Industry and victory
+
+Coal fuels both iron and copper smelting. A steel furnace combines iron
+bars and coal. Factories make gears, copper wire and motors. See economy.py
+for all requirements and prices. Each batch takes 10 production metres.
+Inputs can arrive without power and excess sells at overflow prices.
+Output goes to compatible adjacent chests first, then outward powered belts.
+A machine with a blocked output holds one finished product and pauses.
+
+Gold cannot be mined or manufactured. The permanent warehouse at L7 holds
+1,000 gold bars bought at $10 each. Filling it wins the game. Play can
+continue afterward. Version 5 starts fresh without migrating prior saves.
 
 ## Runtime design
 
@@ -83,6 +108,12 @@ prevent stale requests from charging twice. Disable the purchase button while it
 Save a small versioned record containing inventory, coins, coal sold, upgrade ownership, and the production remainder. Derive capacity from the rules and owned upgrades. Checkpoint dirty state periodically (start with 60 seconds) and save a successful purchase before acknowledging it. A power cut may lose production since the last checkpoint. Keep a last-known-good save or use a verified atomic replacement strategy for the target filesystem. On boot, recover the most recent complete save and establish a fresh treadmill distance baseline. Never write flash for every BLE notification.
 
 ## Visual direction
+
+Draw connected turns as continuous curved conveyor sections. Keep belt
+throughput and cargo progress independent of that artwork. After 60 seconds
+of walking without progress anywhere, tint the terrain red behind the
+machinery and show a suggested action. Count partial cycles as progress.
+A stopped, disconnected or stale pad clears the alert.
 
 Use a fixed top-down view with a slight slant so machine fronts remain visible. Give timber belts warm wooden slats, coal a dark readable silhouette, and later steel belts metal rollers. Reserve space beside the existing machinery for the iron line and forge. Upgrades change a component's appearance at its current location. The initial factory should still be recognizable several purchases later.
 
