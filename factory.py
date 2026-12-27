@@ -275,10 +275,38 @@ class Game:
             # A pending sale cannot pay for the building that triggers it.
             if updated['coins'] < 0:
                 raise ValueError('Insufficient funds')
-            # Stage transfers with placement so a failed save leaves cargo intact.
-            for key, cell in updated['cells'].items():
-                updated['cells'][key] = cell.copy()
-            self.clear_belts(updated, self.belt_connections(updated))
+            self.finish_placement(updated)
+        self.commit(updated)
+
+    def finish_placement(self, updated):
+        # Stage transfers with placement so a failed save leaves cargo intact.
+        for key, cell in updated['cells'].items():
+            updated['cells'][key] = cell.copy()
+        self.clear_belts(updated, self.belt_connections(updated))
+
+    def move(self, pos, dest, tile):
+        tiles = self.stock['tiles']
+        if any(type(i) != int or not 0 <= i < len(tiles) for i in (pos, dest)):
+            raise ValueError('Select squares on the map')
+        if pos in FIXED or dest in FIXED:
+            raise ValueError('Mines are fixed')
+        if tiles[pos] != tile or tile == '.':
+            raise ValueError('Select the building again')
+        if tiles[dest] != '.':
+            raise ValueError('Choose an empty square')
+        if tile in DIRECTIONS and neighbor(dest, DIRECTIONS.index(tile)) < 0:
+            raise ValueError('Belt points off the map')
+        updated = self.edit()
+        layout = list(tiles)
+        layout[pos], layout[dest] = '.', tile
+        updated['tiles'] = ''.join(layout)
+        cells = updated['cells']
+        moved = cells.pop(str(pos))
+        if tile in DIRECTIONS:
+            moved = moved.copy()
+            moved.update(cargo='', progress=0)
+        cells[str(dest)] = moved
+        self.finish_placement(updated)
         self.commit(updated)
 
     def buy(self, pos, tile, level, locked=False):

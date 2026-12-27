@@ -157,6 +157,8 @@ async def request(reader, writer):
                 game.reset_inventory()
                 if sim is not None:
                     sim.reset(clock())
+            elif path == '/api/move':
+                game.move(data.get('pos'), data.get('dest'), data.get('tile'))
             elif path == '/api/build':
                 game.build(data.get('pos'), data.get('tile'), data.get('previous'))
             elif path == '/api/walk':

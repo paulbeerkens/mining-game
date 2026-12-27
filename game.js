@@ -5,7 +5,11 @@ function distanceParts(metres){
   return metres>30.48 ? [(metres/(1000*KM_PER_MILE)).toFixed(3),'mi']
                       : [String(Math.round(metres/0.3048)),'ft']
 }
-const money=units=>'$'+Math.floor(units/100000)+'.'+String(units%100000).padStart(5,'0')
+function money(units,halfUnit=0){
+  const fraction=String(units%100000).padStart(5,'0')
+  // Preserve finer amounts from older saves without rounding the balance.
+  return '$'+Math.floor(units/100000)+'.'+(halfUnit?fraction+'5':fraction.replace(/0$/,''))
+}
 const buildPrice=units=>'$'+(units/100000).toFixed(3)
 const refundText=cell=>money(cell.refund)
 const canvas=document.querySelector('canvas'), c=canvas.getContext('2d')
@@ -13,6 +17,7 @@ const dirs='ESWN', offsets=[1,12,-1,-12], arrows='→↓←↑'
 const X=i=>i%12*100+50, Y=i=>Math.floor(i/12)*100+50
 const dark='#191815', brass='#efb24c'
 let state, selected='inspect', direction=0, hover=-1, focusCell=-1, phase=0, last=0
+let moving=null
 let payouts=[]
 function box(x,y,w,h,color){
   c.fillStyle=color;c.fillRect(x,y,w,h)
@@ -173,6 +178,18 @@ function track(f){
 function placement(){
   return selected==='belt'?dirs[direction]:selected==='chest'?'B':selected==='shop'?'$':'.'
 }
+function moveError(f,pos){
+  if(pos<0||pos>=f.tiles.length)return 'Choose a square on the map.'
+  if('CI'.includes(f.tiles[pos]))return 'Mines are fixed.'
+  if(!moving)return f.tiles[pos]==='.'?'Select a belt, chest or shop.':''
+  if(f.tiles[pos]!=='.')return 'Choose an empty square.'
+  const d=dirs.indexOf(moving.tile)
+  if(d>=0){
+    const end=pos+offsets[d]
+    if(end<0||end>=f.tiles.length||Math.abs(end%12-pos%12)>1)return 'Belt would point off the map.'
+  }
+  return ''
+}
 function frame(t){
   requestAnimationFrame(frame)
   if(!state)return
@@ -186,7 +203,14 @@ function frame(t){
   }
   const removing=selected==='remove'
   if(hover>=0){
-    box(X(hover)-49,Y(hover)-49,98,98,removing?'#ff453d66':'#ffdf7938')
+    const invalid=selected==='move'&&moveError(f,hover)
+    box(X(hover)-49,Y(hover)-49,98,98,removing||invalid?'#ff453d66':selected==='move'?'#59d7c850':'#ffdf7938')
+    if(moving&&!invalid){
+      c.globalAlpha=.7
+      const source=f.cells[moving.pos]
+      tile(hover,moving.tile,f,dirs.includes(moving.tile)?{...source,cargo:'',progress:0}:source)
+      c.globalAlpha=1
+    }
     if(placement()!=='.'&&f.tiles[hover]==='.'){
       c.globalAlpha=.65
       tile(hover,placement(),f,{level:0,coal:0,iron:0,capacity:5,progress:0,target:1})
@@ -194,7 +218,7 @@ function frame(t){
     }
   }
   if(focusCell>=0){
-    c.strokeStyle=removing?'#ff7369':brass;c.lineWidth=4
+    c.strokeStyle=removing?'#ff7369':moving?'#83dfd2':brass;c.lineWidth=4
     c.strokeRect(X(focusCell)-48,Y(focusCell)-48,96,96)
   }
   if(removing && hover>=0 && f.cells[hover]?.refund!=null)
@@ -209,7 +233,7 @@ const hints={
   chest:'Place a buffer next to a mine or at the end of a belt.',
   belt:'Point away from a chest to draw stock. R rotates the belt.',
   shop:'Deliver items here for full price.',
-  remove:''
+  move:'',remove:''
 }
 $('prices').onclick=()=>{
   const list=$('priceList')
@@ -220,6 +244,11 @@ function toolLabels(f){
   $('belt').textContent='Belt '+arrows[direction]+' · '+buildPrice(f.belt)
   $('chest').textContent='Chest · '+buildPrice(f.chest)
   $('shop').textContent='Shop · '+buildPrice(f.shop)
+  hints.move='Select a belt, chest or shop to move for free. Mines are fixed.'
+  if(moving){
+    const warning=dirs.includes(moving.tile)?'Moving this belt discards its cargo. ':''
+    hints.move=warning+'Choose an empty square. Esc or select the original square to cancel.'
+  }
   hints.remove='Dismantling refunds '+f.refund_percent+'% of the building and upgrade costs. Contents are lost.'
   $('hint').textContent=hints[selected]
   for(const id of Object.keys(hints))$(id).classList.toggle('active',id===selected)
@@ -292,13 +321,17 @@ function inspector(){
 }
 function choose(id){
   if(!state)return
+  moving=null
   selected=id;$('error').textContent='';toolLabels(state.factory)
 }
 for(const id of Object.keys(hints))$(id).onclick=()=>choose(id)
 $('rotate').onclick=()=>{direction=(direction+1)%4;choose('belt')}
 document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
+  if(e.key==='Escape'){choose('inspect');return}
+  if(e.target?.matches?.('input,select,textarea,[contenteditable]'))return
+  if(e.key.toLowerCase()==='m')choose('move')
   if(e.key.toLowerCase()==='r')$('rotate').click()
-  if(e.key==='Escape')choose('inspect')
 })
 function cell(e){
   const r=canvas.getBoundingClientRect()
@@ -309,15 +342,23 @@ canvas.onpointerleave=()=>hover=-1
 canvas.onclick=e=>{
   if(!state)return
   const pos=cell(e),f=state.factory,previous=f.tiles[pos]
+  if(selected==='move'){
+    if(moving?.pos===pos){choose('inspect');return}
+    const error=moveError(f,pos)
+    if(error){$('error').textContent=error;return}
+    if(moving){
+      const source=moving
+      choose('inspect')
+      api('move',{...source,dest:pos})
+      return
+    }
+    moving={pos,tile:previous}
+    toolLabels(f)
+  }
   focusCell=pos
   $('error').textContent=''
   inspector()
-  if(selected==='inspect')return
-  if(selected==='remove'&&f.cells[pos]&&!['C','I'].includes(previous)){
-    const b=f.cells[pos]
-    if((b.count||b.cargo||b.level||previous==='$')&&
-       !confirm('Dismantle for '+refundText(b)+' ('+f.refund_percent+'% including upgrades)? Contents will be lost.'))return
-  }
+  if(selected==='inspect'||selected==='move')return
   api('build',{pos,tile:placement(),previous})
 }
 // Physical commands bypass the game request queue. Never retry a lost reply.
@@ -404,6 +445,10 @@ $('stopPad').onclick=()=>padCommand('stop')
 let pending=false, queue=Promise.resolve()
 function render(data){
   const {pad:p,factory:f,system:h}=data
+  if(moving&&f.tiles[moving.pos]!==moving.tile){
+    moving=null
+    $('error').textContent='Map changed. Select a building again.'
+  }
   track(f)
   state=data
   padPanel()
@@ -425,7 +470,7 @@ function render(data){
   show('steps',p.session_steps??'–')
   show('padSteps',p.steps==null?'':'Lifetime '+p.steps)
   show('grade',p.incline?.toFixed(1)??'–')
-  show('coins',money(f.coins)+(f.half_unit?'5':''))
+  show('coins',money(f.coins,f.half_unit))
   const connected=p.status==='connected'
   show('status',connected?(p.stale?'Connected · Waiting for pad data':'Pad connected'):'Pad · '+p.status)
   $('status').className=connected&&!p.stale?'ok':''
@@ -476,7 +521,9 @@ function api(path='state',body){
         method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
       const data=await response.json()
       if(!response.ok){$('error').textContent=data.error;return}
+      if(path==='move'&&selected==='inspect'&&focusCell===body.pos)focusCell=body.dest
       if(path==='reset'){
+        moving=null
         payouts=[]
         focusCell=hover=-1
         selected='inspect'

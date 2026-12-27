@@ -23,6 +23,7 @@ meter::-webkit-meter-optimum-value{background:#dfa647}
 button{border:1px solid #68665a;border-radius:5px;padding:9px 12px;font:600 14px system-ui;background:linear-gradient(#40464a,#323537);color:inherit;cursor:pointer;box-shadow:0 2px #101314}
 button:hover:enabled{border-color:var(--amber)}
 button.active,#buy:enabled{background:var(--amber);color:#25201a;border-color:#ffdd99}
+#move.active{background:#83dfd2;border-color:#a6f4e9}
 #remove.active{background:#ff9388;border-color:#ffafa3}
 button:disabled{color:#aaa497;cursor:default;background:#2a2c2c;border-color:#494a42}
 .tools{background:#1b1f21;padding:10px 2%;flex-wrap:wrap}

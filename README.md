@@ -13,7 +13,7 @@ the balance to compare full shop prices and chest overflow payments.
 ### Build your first sales route
 
 1. The coal mine at B5 feeds the chest at C5 directly. After five coal,
-   overflow earns $0.00010 per item. At 1,550 m (about 58 minutes) spend
+   overflow earns $0.0001 per item. At 1,550 m (about 58 minutes) spend
    $0.015 on an eastbound wooden belt at D5.
 2. Leave the belt in place while the chest keeps selling overflow. One
    item waits on the belt. At 5,060 m total (about 3 hours 9 minutes),
@@ -35,7 +35,13 @@ It stops at the end if the next tile cannot accept that item. Placing a receiver
 turn, feed another chest or deliver to a shop. Mines prefer an adjacent
 chest, then an outward belt. Ties resolve east, south, west, north.
 
-**Dismantle** removes anything except a mine. It refunds 90% of the base and upgrade costs
+Choose **Move** or press **M**, select a belt, chest or shop, then select
+an empty square. Moving is free and preserves chest contents, upgrades,
+belt direction and sales history. Moving a belt discards its cargo without
+payment and resets its progress. Select the source again or
+press **Esc** to cancel. Mines stay fixed.
+
+**Dismantle** immediately removes the selected building unless it is a mine. It refunds 90% of the base and upgrade costs
 and discards any inventory on that square. Rotating an
 existing belt preserves its tier and cargo. Use **Debug funds** on the board or in the simulator to add $0.001, $0.01, $1 or $10.
 **Reset inventory** permanently removes both save slots for the active
@@ -94,7 +100,7 @@ Replay starts at server launch. Open or refresh the page promptly. Omit
 `--rate 10` for real time. Each JSONL row contains elapsed milliseconds
 `t_ms` and a hex string `hex` for one FTMS Treadmill Data notification.
 The neighboring walk-sample.jsonl is stationary. The longer walk.jsonl
-credits 81 m from a 353 m baseline and earns $0.00030 on a fresh save.
+credits 81 m from a 353 m baseline and earns $0.0003 on a fresh save.
 Replay ends after the last row. Restarting replays the walk again.
 
 ## XIAO ESP32-C5
@@ -220,6 +226,7 @@ The app does not write BLE recordings or logs to the board.
 - main.py serves assets and JSON. Inspect GET /api/state for raw distance,
   elapsed seconds and tail_hex. All prices and the coins balance are integers
   in $0.00001 units.
+  POST /api/move accepts `{"pos":50,"dest":51,"tile":"B"}`.
   POST /api/build accepts e.g. `{"pos":51,"tile":"E","previous":"."}`.
   Positions start at zero in row-major order. Use E/S/W/N for belts,
   B for a chest, $ for a shop and . to dismantle.

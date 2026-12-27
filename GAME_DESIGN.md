@@ -18,9 +18,9 @@ delivery can enter as soon as the sale releases the type lock.
 
 | Item | Shop | Chest overflow (10%) |
 |---|---:|---:|
-| Coal | $0.00100 | $0.00010 |
-| Iron ore | $0.00200 | $0.00020 |
-| Iron bar (future) | $0.00500 | $0.00050 |
+| Coal | $0.0010 | $0.0001 |
+| Iron ore | $0.0020 | $0.0002 |
+| Iron bar (future) | $0.0050 | $0.0005 |
 
 The engine counts integer units of $0.00001. A level 1 mine needs 10
 production metres per item. Multiply new distance by 1 + 0.1 × incline percentage,

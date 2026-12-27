@@ -143,6 +143,78 @@ class Tests(unittest.TestCase):
         self.assertEqual(g.stock['coins'], 100)
         self.assertEqual(self.cell(52)['sold'], 1)
 
+    def test_move_preserves_chest_stock_and_clears_belt(self):
+        g = self.g
+        g.move(50, 38, 'B')
+        self.assertEqual(g.stock['coins'], 0)
+        g.move(38, 50, 'B')
+        g.add_funds(100000)
+        g.buy(50, 'B', 0)
+        self.walk(200)
+        g.build(51, 'E', '.')
+        self.walk(3)
+        g.buy(51, 'E', 0)
+        self.assertEqual(self.cell(51)['cargo'], 'coal')
+        self.assertGreater(self.cell(51)['progress'], 0)
+        self.assertGreater(self.cell(50)['coal'], 0)
+        coins = g.stock['coins']
+        for pos, dest, tile in ((51, 13, 'E'), (50, 14, 'B')):
+            before = self.cell(pos).copy()
+            if tile == 'E':
+                before.update(cargo='', progress=0)
+            g.move(pos, dest, tile)
+            self.assertNotIn(str(pos), g.stock['cells'])
+            self.assertEqual(g.stock['tiles'][pos], '.')
+            self.assertEqual(g.stock['tiles'][dest], tile)
+            self.assertEqual(self.cell(dest), before)
+        self.assertEqual(g.stock['coins'], coins)
+        self.assertEqual(Game(Store(self.path)).stock, g.stock)
+
+    def test_moved_blocked_belt_does_not_sell_old_cargo(self):
+        g = self.g
+        g.add_funds(100000)
+        self.walk(80)
+        g.build(51, 'E', '.')
+        g.build(53, '$', '.')
+        self.walk(5)
+        coins = g.stock['coins']
+        with self.assertRaises(ValueError):
+            g.move(51, 53, 'E')
+        self.assertEqual(self.cell(51)['cargo'], 'coal')
+        g.move(51, 52, 'E')
+        self.assertEqual(self.cell(52)['cargo'], '')
+        self.assertEqual(self.cell(52)['progress'], 0)
+        self.assertEqual(self.cell(53)['sold'], 0)
+        self.assertEqual(g.stock['coins'], coins)
+
+    def test_move_shop_clears_blocked_cargo(self):
+        g = self.g
+        g.add_funds(100000)
+        self.walk(80)
+        g.build(51, 'E', '.')
+        g.build(53, '$', '.')
+        self.walk(5)
+        coins = g.stock['coins']
+        g.move(53, 52, '$')
+        self.assertEqual(self.cell(51)['cargo'], '')
+        self.assertEqual(self.cell(52)['sold'], 1)
+        g.move(52, 53, '$')
+        self.assertEqual(self.cell(53)['sold'], 1)
+        self.assertEqual(g.stock['coins'], coins + self.cell(53)['earned'])
+
+    def test_invalid_moves_do_not_change_layout(self):
+        g = self.g
+        g.add_funds(100000)
+        g.build(51, 'E', '.')
+        before = json.dumps(g.stock)
+        for args in ((49, 48, 'C'), (21, 22, 'I'), (50, 49, 'B'),
+                     (50, 51, 'B'), (51, 59, 'E'), (52, 53, '.'),
+                     (50, 53, '$'), (50, -1, 'B'), (50, 84, 'B'),
+                     (50, 50, 'B'), (50, True, 'B'), (None, 53, 'B')):
+            with self.assertRaises(ValueError):
+                g.move(*args)
+            self.assertEqual(json.dumps(g.stock), before)
+
     def test_placement_clears_finished_queue(self):
         g = self.g
         self.walk(100)
@@ -469,6 +541,9 @@ class Tests(unittest.TestCase):
             self.assertEqual(result['factory']['cells']['52']['count'], 0)
             self.assertEqual(result['factory']['coins'], sale['factory']['coins'] + 20)
             await call('/api/empty', dict(pos=52, serial=0), 400)
+            moved = await call('/api/move', dict(pos=52, dest=54, tile='B'))
+            self.assertEqual(moved['factory']['tiles'][54], 'B')
+            await call('/api/move', dict(pos=49, dest=52, tile='C'), 400)
             await call('/api/walk', {'reset':True})
             self.assertEqual((await call('/api/state'))['pad']['session_distance_m'], 0)
             await call('/api/reset', dict(confirm=False), 400)
