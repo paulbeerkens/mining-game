@@ -119,7 +119,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.cell(52)['sold'], 1)
         self.assertEqual(self.cell(50)['sold'], 3)
         self.assertEqual(self.cell(52)['earned'], 10)
-        self.assertEqual(g.stock['coins'], 10)
+        self.assertEqual(g.stock['coins'], 1510)
         g.checkpoint()
         self.assertEqual(Game(Store(self.path)).stock, g.stock)
 
@@ -263,6 +263,39 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.sim.control(dict(incline=10), 0)
 
+    def test_coal_and_iron_sales_progression(self):
+        g = self.g
+        self.walk(1000)
+        self.walk(550)
+        g.build(51, 'E', '.')  # 1,550 m
+        for distance in (1000, 1000, 1000, 510):
+            self.walk(distance)
+        g.build(52, '$', '.')  # 5,060 m
+        self.walk(1000)
+        self.walk(1000)
+        self.walk(1000)
+        self.walk(214)
+        with self.assertRaisesRegex(ValueError, 'Insufficient funds'):
+            g.buy(21, 'I', 0, True)
+        self.walk(1)
+        self.assertEqual(g.session, 8275)
+        g.buy(21, 'I', 0, True)
+        self.assertEqual(g.stock['coins'], 0)
+
+        self.walk(50)
+        g.build(33, 'B', '.')  # 8,325 m
+        self.assertEqual(g.stock['coins'], 0)
+        self.walk(140)
+        g.build(45, 'S', '.')  # 8,465 m
+        self.walk(289)
+        with self.assertRaisesRegex(ValueError, 'Insufficient funds'):
+            g.build(57, '$', '.')
+        self.walk(1)
+        g.build(57, '$', '.')
+        self.assertEqual(g.session, 8755)
+        self.assertEqual(self.cell(33)['earned'], 740)
+        self.assertEqual(self.cell(57)['earned'], 200)
+
     def test_mines_and_iron(self):
         g = self.g
         g.stock['coins'] = 200000
@@ -277,7 +310,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.cell(33)['earned'], 20)
         self.assertEqual(self.cell(49)['depth'], 10)
         self.assertEqual(self.cell(21)['depth'], 6)
-        self.assertEqual(g.stock['coins'], 163070)
+        self.assertEqual(g.stock['coins'], 156870)
 
     def test_dismantle_and_pause(self):
         g = self.g
@@ -288,7 +321,7 @@ class Tests(unittest.TestCase):
         g.build(50, '.', 'B')
         self.walk(10)
         self.assertEqual(self.cell(49)['progress'], 600)
-        self.assertEqual(g.stock['coins'], 1800)
+        self.assertEqual(g.stock['coins'], 450)
         g.add_funds(1000)
         g.build(37, 'B', '.')
         self.walk(4)
@@ -309,9 +342,9 @@ class Tests(unittest.TestCase):
         g.buy(52, 'B', 1)
         view = g.snapshot(0)['factory']['cells']['52']
         self.assertEqual((view['capacity'], view['next_capacity']), (25, 50))
-        self.assertEqual(view['refund'], 8550)
+        self.assertEqual(view['refund'], 7200)
         g.build(52, '.', 'B')
-        self.assertEqual(g.stock['coins'], 98900)
+        self.assertEqual(g.stock['coins'], 99050)
 
     def test_shop_and_upgraded_belt_refunds(self):
         g = self.g

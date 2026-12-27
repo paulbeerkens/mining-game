@@ -33,7 +33,12 @@ and save for a $0.035 shop at 5,060 m total. Dismantling returns 90% of
 the base and upgrade costs. Chest upgrades reach 10,000 items. The Prices
 button beside the balance compares shop and overflow prices per item.
 
-The temporary iron unlock will eventually belong to a research system.
+At 1 mph and 0% incline, following the belt and shop purchases above with
+no other spending makes iron affordable at 8,275 m (about two hours after the coal shop).
+The $0.327 iron unlock will eventually belong to a research system.
+Buying a $0.005 chest for iron at 8,325 m earns $0.0074 in overflow
+before the iron shop opens at 8,755 m, 20 m sooner than skipping the chest.
+
 Gold mining will also start locked when added. The smelter, bars and advanced recipes are future work.
 
 For the later smelter, use *iron ore* for the raw input and *iron bars* for the output as provisional terminology. Route incoming material to the connected machine's input buffer first. If its partner ingredient is missing, the smelter waits. When the input buffer fills, incoming surplus sells at the cheap raw-material rate. This preserves both the value of storage and the overflow rule. Recipe ratios, prices, and steel-belt throughput are later playtest decisions.

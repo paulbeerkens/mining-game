@@ -2,7 +2,7 @@
 
 PRICES = dict(coal=100, iron=200, iron_bar=500, steel_bar=2000,
               gold=1000, gold_bar=5000, gear=1800, motor=15000)
-BUILD_COSTS = dict(belt=1500, chest=2000, shop=3500, research_center=50000,
+BUILD_COSTS = dict(belt=1500, chest=500, shop=3500, research_center=50000,
                    smelter=100000, steel_furnace=500000,
                    assembly_machine=1000000, gold_refinery=2500000)
 REFUND_PERCENT = 90
@@ -34,7 +34,7 @@ RECIPES = {
     'motor': dict(steel_bar=2, gear=2),
 }
 RESEARCH = {
-    'iron_mining': (25000, dict(coal=50)),
+    'iron_mining': (32700, dict(coal=50)),
     'smelting': (50000, dict(coal=100, iron=100)),
     'logistics_1': (100000, dict(iron_bar=100)),
     'mining_1': (200000, dict(iron_bar=250)),

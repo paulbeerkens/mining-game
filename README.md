@@ -19,8 +19,13 @@ the balance to compare full shop prices and chest overflow payments.
    item waits on the belt. At 5,060 m total (about 3 hours 9 minutes),
    place a $0.035 shop at E5. The waiting coal sells immediately for $0.001.
 3. Select **Inspect** and tap a building to see its progress, sales,
-   upgrade cost or throughput. A second chest costs $0.020. Unlocking
-   iron costs $0.25. For a quick test, use **Debug funds** and **+32.8 ft**.
+   upgrade cost or throughput. A second chest costs $0.005. Unlocking
+   iron costs $0.327. With this route and no other spending, you can unlock
+   it at 8,275 m total (about two hours after the coal shop).
+4. After unlocking iron, build a chest at J3 at 8,325 m, a southbound
+   wooden belt at J4 at 8,465 m and a shop at J5 at 8,755 m.
+
+For a quick test, use **Debug funds** and **+32.8 ft**.
 
 Select a chest and choose **Empty chest** to sell its contents in one
 transaction at the displayed overflow value. Each chest remembers its
