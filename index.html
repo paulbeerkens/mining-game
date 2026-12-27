@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walking Factory</title><link rel="stylesheet" href="/style.css">
+<main>
+<header><h1><svg width="35" height="35" viewBox="0 0 32 32" fill="currentColor"><path d="M1 28V13l9-5v6l9-5v6l4-2V3h6l2 25z"/><path stroke="#ffcd54" stroke-width="4" d="M5 21h4m3 0h4m3 0h4"/></svg>Walking Factory</h1><strong id="mode">Starting…</strong></header>
+<section class="panel">
+<div class="metrics">
+<div>Speed<b><span id="speed">–</span> <small>mph</small></b></div>
+<div>This walk<b><span id="distance">–</span> <small id="distanceUnit">ft</small></b><small id="padDistance"></small></div>
+<div title="Experimental interpretation of the final three packet bytes">Steps<b id="steps">–</b><small id="padSteps"></small></div>
+<div>Incline<b><span id="grade">–</span> <small>% <span id="boost"></span></small></b></div>
+<div>Balance <button id="prices" aria-expanded="false" aria-controls="priceList">Prices</button><b><span id="coins">0</span></b></div>
+</div>
+<section id="treadmill" hidden>
+<div class="padline">
+<h2>Treadmill</h2>
+<span id="padMessage" role="status"></span>
+<input id="padPin" hidden type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Control PIN" aria-label="Treadmill control PIN">
+<button id="enablePad">Enable controls</button>
+</div>
+<div id="padButtons" hidden>
+<div class="padline">
+<div class="padPair"><b>Speed</b><button id="speedDown"></button><button id="speedUp"></button></div>
+<div class="padPair" id="speedPicker" hidden><select id="speedChoice" aria-label="Target speed in mph"></select><button id="setSpeed">Set speed</button></div>
+<div class="padPair"><b>Incline</b><button id="inclineDown"></button><button id="inclineUp"></button></div>
+<button id="pausePad">Pause</button><button id="resumePad" hidden>Resume</button><button id="stopPad">Stop</button>
+</div>
+<small>Start at the console. Keep the physical stop within reach. Bluetooth is not an emergency stop.</small>
+</div>
+</section>
+<div id="priceList" hidden>
+<table aria-label="Sale price per item">
+<thead><tr><th>Item</th><th>Shop</th><th id="overflowHeading">Overflow</th></tr></thead>
+<tbody>
+<tr><th>Coal</th><td id="coalShop"></td><td id="coalOverflow"></td></tr>
+<tr><th>Iron ore</th><td id="ironShop"></td><td id="ironOverflow"></td></tr>
+<tr><th>Iron bar <small>Future</small></th><td id="iron_barShop"></td><td id="iron_barOverflow"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="tools">
+<button id="inspect" class="active">Inspect</button>
+<button id="belt">Belt →</button><button id="rotate" title="Rotate belt (R)">↻ Rotate</button>
+<button id="chest">Chest</button><button id="shop">Shop</button><button id="remove">Dismantle</button>
+<div id="hint"></div>
+</div>
+<div class="scene"><canvas width="1200" height="700" aria-label="12 by 7 factory grid"></canvas></div>
+<div id="error" role="alert"></div>
+<div class="inspector">
+<div><small id="location"></small><h2 id="title">Select a square</h2></div>
+<div><b id="summary"></b><meter id="gauge" min="0" hidden></meter><div id="description"></div></div>
+<div class="cell-actions">
+<button id="buy" hidden></button>
+<button id="empty" hidden></button>
+</div>
+</div>
+</section>
+<div class="row"><b id="status">Connecting…</b><span id="signal"></span><span id="wifi" hidden></span><button id="walk">New walk</button></div>
+<section class="panel controls" hidden>
+<h2>Pad simulator</h2>
+<label>Speed <output id="sv"></output><input type="range" id="s" min="0" max="7.5" step=".1"></label>
+<label>Incline <output id="iv"></output><input type="range" id="i" min="0" max="9" step=".5"></label>
+<div class="actions"><button id="stop">Stop</button><button id="step">+32.8 ft</button><button id="link">Disconnect</button></div>
+</section>
+<section id="debug" class="panel actions funds" hidden><b>Debug funds</b>
+<button id="cash100">+$0.001</button><button id="cash1000">+$0.01</button>
+<button id="cash100000">+$1</button><button id="cash1000000">+$10</button>
+<button id="reset">Reset inventory</button>
+</section>
+<div id="storage" hidden>
+<button id="checkSpace">Check flash usage</button>
+<div id="breakdown" role="status"></div>
+</div>
+<footer><span id="stats"></span></footer>
+</main>
+<script src="/game.js"></script></html>
