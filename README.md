@@ -40,7 +40,7 @@ It stops at the end if the next tile cannot accept that item. Placing a receiver
 turn, feed another chest or deliver to a shop. Mines prefer an adjacent
 chest, then an outward belt. Ties resolve east, south, west, north.
 
-Choose **Move** or press **M**, select a belt, chest or shop, then select
+Choose **Move** or press **M**, select a belt, chest, forge or shop, then select
 an empty square. Moving is free and preserves chest contents, upgrades,
 belt direction and sales history. Moving a belt discards its cargo without
 payment and resets its progress. Select the source again or
@@ -55,6 +55,30 @@ empty chest beside it and the locked iron mine. All upgrades, items and
 sales history are lost. The simulator returns to zero speed and incline.
 A physical pad stays connected and keeps running. Version 4 starts with new factory.save4-0 and factory.save4-1
 files. The old default saves are untouched.
+
+### Forge iron bars
+
+With both starting shops running at 1 mph and 0% incline, the $1.455
+forge becomes affordable at 13,570 m, about three hours after the iron
+shop. Save another $0.090 for six wooden belts before rerouting both lines.
+
+1. Place the forge at G5. Move the E5 shop to G7 and the J5 shop to a spare square.
+2. Point belts at E5 and F5 east toward G5. Point belts at J5, I5 and H5 west.
+   Keep the existing D5 and J4 belts. Both lines now feed the forge.
+3. Point a belt at G6 south to sell bars at G7 for $0.005 each.
+   For storage instead, place a chest at G6 in place of the belt.
+
+The forge starts with space for 100 iron ore (Fe) and 100 coal (C).
+Inspect the forge to expand both limits together to 250, 500, 1,000,
+2,500, 5,000 and 10,000 each. Upgrades cost the same as the corresponding
+chest expansions. The tile shortens
+large counts (1.2k Fe for 1,200 ore). Inspect it for exact quantities.
+Each bar takes one of each ingredient and 10 production metres.
+A finished bar goes to an adjacent compatible chest first, then an outward
+belt. A full bar chest sells overflow for $0.0005 per bar. With no available
+output, the forge holds one finished bar and pauses production. Incoming
+ore and coal keep accumulating up to their separate limits. Surplus sells
+for 10% of the raw shop price, even while production is blocked.
 
 ### Production and prices
 
@@ -222,8 +246,7 @@ The app does not write BLE recordings or logs to the board.
 ## Extending and verifying
 
 - economy.py contains prices, upgrade tables, throughput and refund rates.
-  Future recipe and research entries are planning data. Research gates
-  and processing machines are not active yet.
+  The iron bar recipe is active. Research gates and later recipes are planned.
 - factory.py contains RULES, the flag decoder, session logic and save format.
   Missing fields retain their previous values. A decreasing counter starts
   a new walk. The first distance after connecting earns nothing.
@@ -234,7 +257,7 @@ The app does not write BLE recordings or logs to the board.
   POST /api/move accepts `{"pos":50,"dest":51,"tile":"B"}`.
   POST /api/build accepts e.g. `{"pos":51,"tile":"E","previous":"."}`.
   Positions start at zero in row-major order. Use E/S/W/N for belts,
-  B for a chest, $ for a shop and . to dismantle.
+  B for a chest, F for a forge, $ for a shop and . to dismantle.
   POST /api/empty takes `{"pos":50,"serial":0}` with the current
   factory.empty_serial from the snapshot. POST /api/upgrade takes
   `{"pos":50,"tile":"B","level":0}` with the current zero-based level.

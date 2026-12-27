@@ -296,6 +296,105 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.cell(33)['earned'], 740)
         self.assertEqual(self.cell(57)['earned'], 200)
 
+        # Both shops keep selling for just under three miles at 1 mph.
+        for distance in (1000, 1000, 1000, 1000, 814):
+            self.walk(distance)
+        with self.assertRaisesRegex(ValueError, 'Insufficient funds'):
+            g.build(54, 'F', '.')
+        self.walk(1)
+        g.build(54, 'F', '.')
+        self.assertEqual(g.session, 13570)
+        self.assertEqual(g.stock['coins'], 40)
+
+    def test_forge_from_both_mines_to_shop(self):
+        g = self.g
+        g.add_funds(1000000)
+        g.buy(21, 'I', 0, True)
+        for pos, tile in [(33, 'B'), (45, 'S'), (57, 'W'), (56, 'W'), (55, 'W'),
+                          (51, 'E'), (52, 'E'), (53, 'E'), (54, 'F'), (66, 'S'), (78, '$')]:
+            g.build(pos, tile, '.')
+        self.walk(39)
+        self.assertEqual(self.cell(54)['progress'], 900)
+        g.checkpoint()
+        restored = Game(Store(self.path))
+        self.assertEqual(restored.stock, g.stock)
+        self.walk(1)
+        self.assertEqual(self.cell(66)['cargo'], 'iron_bar')
+        self.walk(5)
+        self.assertEqual(self.cell(78)['earned'], 500)
+        self.walk(100)
+        self.assertEqual(self.cell(78)['sold'], 11)
+        for _ in range(106):
+            restored.advance(100)
+        self.assertEqual(restored.stock, g.stock)
+
+    def test_forge_stockpiles_while_blocked_and_releases_to_chest(self):
+        g = self.g
+        g.add_funds(1000000)
+        g.build(54, 'F', '.')
+        g.build(50, '.', 'B')  # Isolate the balance from starting chest overflow.
+        forge = self.cell(54)
+        balance = g.stock['coins']
+        for _ in range(101):
+            self.assertTrue(g.deliver(g.stock, forge, 'iron'))
+        self.walk(30)
+        self.assertEqual((forge['iron'], forge['progress']), (100, 0))
+        self.assertFalse(g.deliver(g.stock, forge, 'iron_bar'))
+        for _ in range(5):
+            g.deliver(g.stock, forge, 'coal')
+        self.walk(50)
+        for _ in range(97):
+            self.assertTrue(g.deliver(g.stock, forge, 'coal'))
+        self.walk(100)
+        self.assertEqual((forge['bars'], forge['ready'], forge['coal'], forge['iron']), (1, 1, 100, 99))
+        self.assertEqual((forge['sold'], forge['earned']), (2, 30))
+        self.assertEqual(g.stock['coins'], balance + 30)
+        g.checkpoint()
+        self.assertEqual(Game(Store(self.path)).stock, g.stock)
+        g.move(54, 55, 'F')
+        g.build(56, 'B', '.')
+        self.assertEqual(self.cell(56)['iron_bar'], 1)
+        self.walk(40)
+        self.assertEqual(self.cell(56)['iron_bar'], 5)
+        self.assertEqual(self.cell(55)['ready'], 0)
+        before = g.stock['coins']
+        g.empty_chest(56, 0)
+        self.assertEqual(g.stock['coins'] - before, 250)
+        g.build(55, '.', 'F')
+        self.assertEqual(g.stock['coins'] - before, 250 + 130950)
+
+    def test_legacy_forge_preserves_excess_stock(self):
+        state = initial()
+        state['tiles'] = state['tiles'][:54] + 'F' + state['tiles'][55:]
+        state['cells']['54'] = dict(coal=1250, iron=100, progress=0, bars=0, ready=0)
+        Path(self.path+'1').write_text(json.dumps([4, 1, state]))
+        g = Game(Store(self.path))
+        forge = g.stock['cells']['54']
+        self.assertEqual((forge['level'], forge['coal']), (0, 1250))
+        g.deliver(g.stock, forge, 'coal')
+        self.assertEqual((forge['coal'], forge['earned']), (1250, 10))
+        g.advance(1000)
+        self.assertEqual(forge['coal'], 1249)
+
+    def test_forge_storage_upgrades(self):
+        g = self.g
+        g.stock['coins'] = 10000000
+        g.build(54, 'F', '.')
+        self.cell(54).update(coal=100, iron=100)
+        for level, capacity in enumerate((250, 500, 1000, 2500, 5000, 10000)):
+            view = g.snapshot(0)['factory']['cells']['54']
+            self.assertEqual(view['next_capacity'], capacity)
+            before = g.stock['coins']
+            g.buy(54, 'F', level)
+            g.buy(54, 'F', level)
+            self.assertEqual(g.stock['coins'], before - view['price'])
+            self.assertEqual(g.snapshot(0)['factory']['cells']['54']['capacity'], capacity)
+            for item in ('coal', 'iron'):
+                g.deliver(g.stock, self.cell(54), item)
+                self.assertEqual(self.cell(54)[item], 101 + level)
+        self.assertIsNone(g.snapshot(0)['factory']['cells']['54']['price'])
+        self.assertEqual(Game(Store(self.path)).stock['cells']['54']['level'], 6)
+
     def test_mines_and_iron(self):
         g = self.g
         g.stock['coins'] = 200000

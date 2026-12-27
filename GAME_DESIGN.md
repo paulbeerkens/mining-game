@@ -20,7 +20,7 @@ delivery can enter as soon as the sale releases the type lock.
 |---|---:|---:|
 | Coal | $0.0010 | $0.0001 |
 | Iron ore | $0.0020 | $0.0002 |
-| Iron bar (future) | $0.0050 | $0.0005 |
+| Iron bar | $0.0050 | $0.0005 |
 
 The engine counts integer units of $0.00001. A level 1 mine needs 10
 production metres per item. Multiply new distance by 1 + 0.1 × incline percentage,
@@ -39,9 +39,18 @@ The $0.327 iron unlock will eventually belong to a research system.
 Buying a $0.005 chest for iron at 8,325 m earns $0.0074 in overflow
 before the iron shop opens at 8,755 m, 20 m sooner than skipping the chest.
 
-Gold mining will also start locked when added. The smelter, bars and advanced recipes are future work.
+## Forge
 
-For the later smelter, use *iron ore* for the raw input and *iron bars* for the output as provisional terminology. Route incoming material to the connected machine's input buffer first. If its partner ingredient is missing, the smelter waits. When the input buffer fills, incoming surplus sells at the cheap raw-material rate. This preserves both the value of storage and the overflow rule. Recipe ratios, prices, and steel-belt throughput are later playtest decisions.
+With both shops running at 1 mph and 0% incline, the $1.455 forge becomes
+affordable at 13,570 m, about three hours after the iron shop opens.
+Belts supply coal and iron ore. The forge starts with 100 slots per input.
+Paid upgrades expand both limits together up to 10,000 each. Surplus inputs
+sell for 10% of their shop price, even when the output is blocked. The tile shows compact Fe and C counts. It waits for both inputs, then
+uses one coal and one ore per bar every 10 production metres. Finished bars
+go to a compatible adjacent chest first or an outward belt leading to a shop.
+If neither can accept a bar, the forge holds it and pauses.
+
+Gold mining will start locked when added. Advanced recipes are future work.
 
 ## Runtime design
 
@@ -75,7 +84,7 @@ Save a small versioned record containing inventory, coins, coal sold, upgrade ow
 
 ## Visual direction
 
-Use a fixed top-down view with a slight slant so machine fronts remain visible. Give timber belts warm wooden slats, coal a dark readable silhouette, and later steel belts metal rollers. Reserve space beside the existing machinery for the iron line and smelter. Upgrades change a component's appearance at its current location. The initial factory should still be recognizable several purchases later.
+Use a fixed top-down view with a slight slant so machine fronts remain visible. Give timber belts warm wooden slats, coal a dark readable silhouette, and later steel belts metal rollers. Reserve space beside the existing machinery for the iron line and forge. Upgrades change a component's appearance at its current location. The initial factory should still be recognizable several purchases later.
 
 In the first scene, make the mine outlet, belt direction, bin fill level, and overflow sale legible at a glance. A small HUD shows walking speed, session distance, coins, and storage occupancy. Place the upgrade action beside the bin or its storage readout. Use a brief coin or “+1” animation when overflow sells. Artwork can start as simple original sprites. Keep sprite selection, positions, and animation timing separate from economy rules so the artist can replace assets without changing Python. Serve assets from the C5 and check their total size against the board's available filesystem.
 

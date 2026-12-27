@@ -68,6 +68,8 @@ def building(tile):
     if tile in DIRECTIONS:
         return dict(level=0, progress=0, cargo='', delivered=0)
     sales = dict(sold=0, earned=0)
+    if tile == 'F':
+        sales.update(level=0, coal=0, iron=0, progress=0, bars=0, ready=0)
     if tile == 'B':
         sales.update(level=0, coal=0, iron=0)
     return sales
@@ -104,13 +106,19 @@ def chest_totals(cell):
     return count, payout
 
 
+def forge_loaded(cell):
+    return all(cell[k] >= n for k, n in econ.RECIPES['iron_bar'].items())
+
+
 def cost(tile):
-    return econ.BUILD_COSTS[{'B': 'chest', '$': 'shop'}.get(tile, 'belt')]
+    return econ.BUILD_COSTS[{'B': 'chest', '$': 'shop', 'F': 'forge'}.get(tile, 'belt')]
 
 
 def upgrades(tile):
     if tile == 'B':
         return econ.CHEST_UPGRADES
+    if tile == 'F':
+        return econ.FORGE_UPGRADES
     if tile == '$':
         return ()
     return econ.BELT_UPGRADES if tile in DIRECTIONS else econ.MINE_UPGRADES
@@ -138,7 +146,7 @@ def validate(s):
     if type(cells) != dict or len(cells) != len(tiles) - tiles.count('.'):
         raise ValueError('Bad cell count')
     for i, tile in enumerate(tiles):
-        if tile not in FIXED.get(i, '.ESWN$B'):
+        if tile not in FIXED.get(i, '.ESWN$BF'):
             raise ValueError('Bad tile')
         if tile == '.':
             continue
@@ -156,6 +164,12 @@ def validate(s):
                 raise ValueError('Mixed inventory')
             if cell['level'] >= len(econ.CHEST_CAPACITIES) or count > capacity(cell):
                 raise ValueError('Bad chest')
+        elif tile == 'F':
+            # Older unlimited forges retain any excess until it is processed.
+            if (cell['level'] >= len(econ.FORGE_CAPACITIES) or
+                    cell['ready'] > 1 or cell['progress'] >= econ.FORGE_PERIOD or
+                    (cell['progress'] and (cell['ready'] or not forge_loaded(cell)))):
+                raise ValueError('Bad forge')
         elif tile != '$':
             period = econ.BELT_PERIOD if tile in DIRECTIONS else econ.MINE_PERIOD
             if cell['level'] > len(upgrades(tile)) or cell['progress'] > period:
@@ -175,6 +189,11 @@ class Store:
             raise ValueError('invalid record')
         if version != 4:
             raise ValueError('Unknown save')
+        # Earlier version 4 forges had no storage upgrades or sales counters.
+        if isinstance(state, dict) and isinstance(state.get('cells'), dict):
+            for cell in state['cells'].values():
+                if isinstance(cell, dict) and 'bars' in cell and 'level' not in cell:
+                    cell.update(level=0, sold=cell.get('sold', 0), earned=cell.get('earned', 0))
         validate(state)
         return gen, state
 
@@ -252,7 +271,7 @@ class Game:
         tiles = self.stock['tiles']
         if type(pos) != int or not 0 <= pos < len(tiles) or pos in FIXED:
             raise ValueError('Mines are fixed')
-        if type(tile) != str or len(tile) != 1 or tile not in '.ESWN$B':
+        if type(tile) != str or len(tile) != 1 or tile not in '.ESWN$BF':
             raise ValueError('Unknown building')
         if tiles[pos] == tile:
             return
@@ -282,7 +301,7 @@ class Game:
         # Stage transfers with placement so a failed save leaves cargo intact.
         for key, cell in updated['cells'].items():
             updated['cells'][key] = cell.copy()
-        self.clear_belts(updated, self.belt_connections(updated))
+        self.clear_outputs(updated, self.belt_connections(updated), self.forge_connections(updated))
 
     def move(self, pos, dest, tile):
         tiles = self.stock['tiles']
@@ -348,7 +367,7 @@ class Game:
         updated['coins'] += payout
         updated['empty_serial'] = serial + 1
         # A waiting item belongs to the next load, never to the sale above.
-        self.clear_belts(updated, self.belt_connections(updated))
+        self.clear_outputs(updated, self.belt_connections(updated), self.forge_connections(updated))
         self.commit(updated)
 
     def add_funds(self, units):
@@ -387,7 +406,14 @@ class Game:
             dest['cargo'] = resource
             return True
         price = econ.PRICES[resource]
-        if 'coal' in dest:
+        if 'bars' in dest:
+            if resource not in econ.RECIPES['iron_bar']:
+                return False
+            if dest[resource] < econ.FORGE_CAPACITIES[dest['level']]:
+                dest[resource] += 1
+                return True
+            price = econ.overflow_price(resource)
+        elif 'coal' in dest:
             if chest_material(dest) not in ('', resource):
                 return False
             dest['material'] = resource
@@ -413,6 +439,24 @@ class Game:
             belts.append((cells[str(i)], dest, source))
         return belts
 
+    def forge_connections(self, stock):
+        tiles, cells = stock['tiles'], stock['cells']
+        forges = []
+        for i, tile in enumerate(tiles):
+            if tile != 'F':
+                continue
+            chests, belts = [], []
+            for d in range(4):
+                j = neighbor(i, d)
+                if j < 0:
+                    continue
+                if tiles[j] == 'B':
+                    chests.append(cells[str(j)])
+                elif tiles[j] == DIRECTIONS[d]:
+                    belts.append(cells[str(j)])
+            forges.append((cells[str(i)], chests + belts))
+        return forges
+
     def machines(self):
         mines = []
         for i, tile in FIXED.items():
@@ -420,9 +464,15 @@ class Game:
             dest = self.mine_output(i)
             if dest and not cell['locked']:
                 mines.append((cell, dest, RESOURCES[tile]))
-        return mines, self.belt_connections(self.stock)
+        return mines, self.belt_connections(self.stock), self.forge_connections(self.stock)
 
-    def clear_belts(self, stock, belts):
+    def clear_outputs(self, stock, belts, forges):
+        # Finish the current batch before accepting new deliveries.
+        for cell, _ in forges:
+            if cell['progress'] == econ.FORGE_PERIOD:
+                for k, n in econ.RECIPES['iron_bar'].items():
+                    cell[k] -= n
+                cell.update(progress=0, ready=1, bars=cell['bars']+1)
         # Only finished cargo moves. An incoming item starts at zero progress.
         changed = True
         while changed:
@@ -432,8 +482,15 @@ class Game:
                     cell.update(progress=0, cargo='', delivered=cell['delivered']+1)
                     changed = True
 
-    def transfer(self, mines, belts):
-        self.clear_belts(self.stock, belts)
+            for cell, outputs in forges:
+                if cell['ready']:
+                    for dest in outputs:
+                        if self.deliver(stock, dest, 'iron_bar'):
+                            cell['ready'] = 0
+                            break
+
+    def transfer(self, mines, belts, forges):
+        self.clear_outputs(self.stock, belts, forges)
         for cell, dest, resource in mines:
             if cell['progress'] == econ.MINE_PERIOD and self.deliver(self.stock, dest, resource):
                 cell.update(progress=0, depth=cell['depth']+1)
@@ -452,19 +509,22 @@ class Game:
     def advance(self, distance):
         # Each belt holds one real item. Split at completion boundaries to
         # give batched FTMS packets the same result as individual readings.
-        mines, belts = self.machines()
-        self.transfer(mines, belts)
+        mines, belts, forges = self.machines()
+        self.transfer(mines, belts, forges)
         # 24 ticks per cm make even the fastest tier's cycle exact.
         # Work is in 1/48 cm units so a 1.5x mine never loses a fraction.
         clocks = [(c, econ.MINE_PERIOD, int(2 * econ.MINE_SPEEDS[c['level']]))
                   for c, _, _ in mines]
         clocks.extend((c, econ.BELT_PERIOD, 2 * econ.BELT_SPEEDS[c['level']])
                       for c, _, _ in belts)
+        clocks.extend((c, econ.FORGE_PERIOD, 2) for c, _ in forges)
         ticks = distance * 24
         while ticks:
             step = ticks
             running = []
             for cell, period, speed in clocks:
+                if 'bars' in cell and (cell['ready'] or not forge_loaded(cell)):
+                    continue
                 left = (period - cell['progress']) * 48 - cell.get('fraction', 0)
                 if left <= 0 or ('cargo' in cell and not cell['cargo']):
                     continue
@@ -476,7 +536,7 @@ class Game:
                 cell['progress'] = min(period, cell['progress'] + whole)
                 cell['fraction'] = fraction if cell['progress'] < period else 0
             ticks -= step
-            self.transfer(mines, belts)
+            self.transfer(mines, belts, forges)
 
     def receive(self, packet, now):
         data = decode(packet)
@@ -533,6 +593,11 @@ class Game:
                 cell['count'], cell['payout'] = chest_totals(cell)
                 if cell['price'] is not None:
                     cell['next_capacity'] = econ.CHEST_CAPACITIES[cell['level']+1]
+            elif tile == 'F':
+                cell['target'] = econ.FORGE_PERIOD
+                cell['capacity'] = econ.FORGE_CAPACITIES[cell['level']]
+                if cell['price'] is not None:
+                    cell['next_capacity'] = econ.FORGE_CAPACITIES[cell['level']+1]
             elif tile != '$':
                 cell['target'] = econ.BELT_PERIOD if tile in DIRECTIONS else econ.MINE_PERIOD
                 if tile in RESOURCES:
@@ -540,7 +605,7 @@ class Game:
             stock['cells'][key] = cell
         stock.update(empty_serial=stock.get('empty_serial', 0), boost=self.boost(), belt=econ.BUILD_COSTS['belt'],
                      chest=econ.BUILD_COSTS['chest'], shop=econ.BUILD_COSTS['shop'],
-                     prices=econ.PRICES, materials=econ.MATERIALS,
+                     forge=econ.BUILD_COSTS['forge'], prices=econ.PRICES, materials=econ.MATERIALS,
                      overflow_prices={k: econ.overflow_price(k) for k in econ.PRICES},
                      mine_speeds=econ.MINE_SPEEDS, belt_speeds=econ.BELT_SPEEDS,
                      overflow_percent=econ.OVERFLOW_PERCENT, refund_percent=econ.REFUND_PERCENT)

@@ -114,12 +114,54 @@ function mine(iron,extraction){
   disc(-7,-6,26,glow);disc(-7,-6,6,'#ffda71');box(-16,-13,18,6,'#463327')
   label(0,57,iron?'IRON ORE':'COAL')
 }
+function ingot(x,y,r){
+  box(x-r-1,y-r*.55-1,2*r+2,r*1.1+2,dark)
+  box(x-r,y-r*.55,2*r,r*1.1,'#708998')
+  box(x-r,y-r*.55,2*r,r*.4,'#edfaff')
+  box(x-r,y-r*.15,r*.35,r*.7,'#bed6e2')
+}
+function compactCount(count){
+  if(count<1000)return String(count)
+  const suffix=['','k','M','B','T','Q']
+  let tier=0
+  while(count>=1000&&tier<suffix.length-1){
+    count/=1000
+    tier++
+  }
+  const scale=count<10?10:1
+  return Math.floor(count*scale)/scale+suffix[tier]
+}
+function forge(cell){
+  const hot=cell.coal&&cell.iron&&!cell.ready
+  plate(-41,-28,82,69,'#ac9282','#82422f','#4d2b26')
+  for(const x of [-26,9]){
+    plate(x,-44,19,22,'#97a5a9','#464c52','#293136')
+    box(x-2,-44,23,5,dark)
+  }
+  for(let y=-19;y<32;y+=13)box(-37,y,72,2,'#552d24')
+  disc(0,6,26,dark);box(-26,6,52,25,dark)
+  disc(0,6,20,hot?'#db4920':'#382523')
+  box(-20,6,40,20,hot?'#db4920':'#382523')
+  if(hot){
+    for(let x=-14;x<=14;x+=7){
+      const h=15+7*Math.sin(phase+x)
+      box(x-3,24-h,7,h,'#ff9a28')
+    }
+    box(-16,18,32,6,'#fff59c')
+  }
+  plate(-35,26,70,13,'#b5babe','#596168','#323535')
+  if(cell.ready)ingot(0,15,16)
+  label(0,-18,compactCount(cell.iron)+' Fe','#ffb17c')
+  label(0,44,compactCount(cell.coal)+' C','#d5e8f3')
+  if(cell.ready)label(0,4,'BLOCKED','#ff9072')
+}
 function chest(f){
   plate(-41,-40,82,82,'#c9d6c8','#537376','#283a3b')
   plate(-30,-30,60,57,'#22201d','#100f0e','#879e95')
   const total=f.count??0
   for(let j=0;j<Math.ceil(total/f.capacity*16);j++)
-    rock(-19+j%4*13,16-Math.floor(j/4)*12,7,j<Math.round(f.iron/f.capacity*16))
+    if(f.material==='iron_bar')ingot(-19+j%4*13,16-Math.floor(j/4)*12,6)
+    else rock(-19+j%4*13,16-Math.floor(j/4)*12,7,j<Math.round(f.iron/f.capacity*16))
   for(const x of [-34,34])for(const y of [-33,32])bolt(x,y)
   if(f.level)plate(-19,26,38,13,'#ffda72','#be7d26','#6a4619')
   label(0,57,total+'/'+f.capacity)
@@ -149,7 +191,8 @@ function belt(d,cell,f){
   c.beginPath();c.moveTo(-6,-11);c.lineTo(6,0);c.lineTo(-6,11);c.stroke()
   if(cell.cargo){
     const slot=Math.min(4,Math.floor(5*cell.progress/cell.target))
-    rock(-40+20*slot,0,14,cell.cargo==='iron')
+    if(cell.cargo==='iron_bar')ingot(-40+20*slot,0,14)
+    else rock(-40+20*slot,0,14,cell.cargo==='iron')
   }
 }
 function tile(i,t,f,cell){
@@ -158,6 +201,7 @@ function tile(i,t,f,cell){
   else{
     disc(7,10,46,'#17140f66')
     if(t==='B')chest(cell)
+    else if(t==='F')forge(cell)
     else if(t==='$')shop()
     else if(cell.locked){
       c.globalAlpha=.6;mine(true);c.globalAlpha=1
@@ -176,12 +220,12 @@ function track(f){
   }
 }
 function placement(){
-  return selected==='belt'?dirs[direction]:selected==='chest'?'B':selected==='shop'?'$':'.'
+  return selected==='belt'?dirs[direction]:selected==='chest'?'B':selected==='shop'?'$':selected==='forge'?'F':'.'
 }
 function moveError(f,pos){
   if(pos<0||pos>=f.tiles.length)return 'Choose a square on the map.'
   if('CI'.includes(f.tiles[pos]))return 'Mines are fixed.'
-  if(!moving)return f.tiles[pos]==='.'?'Select a belt, chest or shop.':''
+  if(!moving)return f.tiles[pos]==='.'?'Select a belt, chest, forge or shop.':''
   if(f.tiles[pos]!=='.')return 'Choose an empty square.'
   const d=dirs.indexOf(moving.tile)
   if(d>=0){
@@ -232,6 +276,7 @@ const hints={
   inspect:'Select a square to view its details and upgrades.',
   chest:'Place a buffer next to a mine or at the end of a belt.',
   belt:'Point away from a chest to draw stock. R rotates the belt.',
+  forge:'Feed coal and iron ore by belt. Place a chest beside the forge or point a belt away from it.',
   shop:'Deliver items here for full price.',
   move:'',remove:''
 }
@@ -243,8 +288,9 @@ $('prices').onclick=()=>{
 function toolLabels(f){
   $('belt').textContent='Belt '+arrows[direction]+' · '+buildPrice(f.belt)
   $('chest').textContent='Chest · '+buildPrice(f.chest)
+  $('forge').textContent='Forge · '+buildPrice(f.forge)
   $('shop').textContent='Shop · '+buildPrice(f.shop)
-  hints.move='Select a belt, chest or shop to move for free. Mines are fixed.'
+  hints.move='Select a belt, chest, forge or shop to move for free. Mines are fixed.'
   if(moving){
     const warning=dirs.includes(moving.tile)?'Moving this belt discards its cargo. ':''
     hints.move=warning+'Choose an empty square. Esc or select the original square to cancel.'
@@ -270,7 +316,7 @@ function inspector(){
     const factors=mph(speed)+' mph × '+(1+f.boost/100).toFixed(2)+' incline × '+mult+' level speed'
     if(t==='B'){
       title='Chest · Level '+(level+1)
-      const material=cell.material==='iron'?'iron ore':cell.material
+      const material=cell.material==='iron'?'iron ore':cell.material==='iron_bar'?'iron bars':cell.material
       summary=cell.count+' / '+cell.capacity+' stored · '+(material?material+' only':'Accepts any one item type')
       if(material==='mixed')summary=cell.coal+' coal · '+cell.iron+' iron ore · Empty to accept new items'
       info='Overflow pays '+f.overflow_percent+'% of shop price. Chest sales: '+cell.sold+' items · '+money(cell.earned)
@@ -280,10 +326,21 @@ function inspector(){
       empty.disabled=pending||!material
       empty.textContent=cell.count?'Empty chest · +'+money(cell.payout):material?'Clear item type':'Empty chest'
       action='Expand to '+cell.next_capacity
+    }else if(t==='F'){
+      const missing=[]
+      if(!cell.coal)missing.push('coal')
+      if(!cell.iron)missing.push('iron ore')
+      title='Forge · '+(cell.ready?'Output blocked':missing.length?'Waiting for '+missing.join(' and '):'Smelting')
+      const stock=n=>n.toLocaleString()+'/'+cell.capacity.toLocaleString()
+      summary='Iron ore (Fe) '+stock(cell.iron)+' · Coal (C) '+stock(cell.coal)+' · Bars made '+cell.bars.toLocaleString()
+      if(price!=null)action='Expand to '+cell.next_capacity.toLocaleString()+' each'
+      info='1 coal + 1 iron ore → 1 bar per '+target/100+' production metres. Overflow at '+f.overflow_percent+'% · '+money(cell.earned)+' earned.'
+      if(cell.ready)info+=' Add an adjacent bar chest or an outward belt.'
+      gauge.hidden=false;gauge.max=target;gauge.value=cell.ready?target:progress
     }else if(t==='$'){
       title='Shop'
-      summary=cell.sold+' items sold · '+money(cell.earned)+' earned'
-      info='Full price per delivery · Coal '+money(f.prices.coal)+' · Iron ore '+money(f.prices.iron)
+      summary=cell.sold+(cell.sold===1?' item':' items')+' sold · '+money(cell.earned)+' earned'
+      info='Full price per delivery · Coal '+money(f.prices.coal)+' · Iron ore '+money(f.prices.iron)+' · Iron bar '+money(f.prices.iron_bar)
     }else if(cell.locked){
       title='Iron mine · Locked'
       summary='Unlock iron extraction'
@@ -296,7 +353,7 @@ function inspector(){
       gauge.hidden=false;gauge.max=target;gauge.value=progress
       if(belt){
         title=f.materials[level]+' belt '+arrows[dirs.indexOf(t)]+' · Level '+(level+1)
-        const load=cell.cargo==='iron'?'Iron ore':cell.cargo?'Coal':'Empty'
+        const load=cell.cargo==='iron'?'Iron ore':cell.cargo==='iron_bar'?'Iron bar':cell.cargo?'Coal':'Empty'
         summary=rateText+' capacity · '+load+(blocked?' · Blocked':'')+' · '+cell.delivered+' delivered'
         info=factors+' · '+(target/100/0.3048).toFixed(1)+' production ft per tile.'+
           (blocked?' Clear the output to resume.':'')
