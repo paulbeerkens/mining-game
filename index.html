@@ -7,6 +7,7 @@
 <div class="metrics">
 <div>Speed<b><span id="speed">–</span> <small>mph</small></b></div>
 <div>This walk<b><span id="distance">–</span> <small id="distanceUnit">ft</small></b><small id="padDistance"></small></div>
+<div title="Elapsed time reported by the treadmill (hours, minutes, seconds)">Walk time<b id="walkTime">–</b><small id="padTime"></small></div>
 <div title="Experimental interpretation of the final three packet bytes">Steps<b id="steps">–</b><small id="padSteps"></small></div>
 <div>Incline<b><span id="grade">–</span> <small>% <span id="boost"></span></small></b></div>
 <div>Balance <button id="prices" aria-expanded="false" aria-controls="priceList">Prices</button><b><span id="coins">0</span></b></div>
@@ -49,15 +50,15 @@
 <aside class="tools" aria-label="Factory tools">
 <button id="inspect" class="active">Inspect</button>
 <button id="move" title="Move a building for free (M)" aria-keyshortcuts="M">Move <kbd>M</kbd></button>
+<button id="rotate" title="Change direction for new belts. Press R over an existing belt to rotate it.">↻ Rotate <kbd>R</kbd></button>
+<button id="remove" title="Select Dismantle (D)" aria-keyshortcuts="D">Dismantle <kbd>D</kbd></button>
 <button id="belt">Belt →</button>
-<button id="rotate" title="Change direction for new belts" disabled>↻ Rotate</button>
 <button id="chest">Chest</button>
 <button id="shop">Shop</button>
 <button id="forge">Forge</button>
 <button id="lab">Research center</button>
 <button id="furnace">Steel furnace</button>
 <button id="factory">Factory</button>
-<button id="remove">Dismantle</button>
 </aside>
 <div id="hint"></div>
 </div>

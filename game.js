@@ -1,6 +1,10 @@
 const $ = id => document.getElementById(id)
 const KM_PER_MILE=1.609344
 const mph=kmh=>(kmh/KM_PER_MILE).toFixed(1)
+function walkTime(seconds){
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+    .map(n=>String(n).padStart(2,'0')).join(':')
+}
 function distanceParts(metres){
   return metres>30.48 ? [(metres/(1000*KM_PER_MILE)).toFixed(3),'mi']
                       : [String(Math.round(metres/0.3048)),'ft']
@@ -420,13 +424,13 @@ function showStall(f){
 }
 function toolPrice(id,name,units){
   const button=$(id),price=buildPrice(units)
+  button.disabled=state.factory.coins<units
   if(button.textContent===name+' '+price)return
   const amount=document.createElement('span')
   amount.textContent=price
   button.replaceChildren(name+' ',amount)
 }
 function toolLabels(f){
-  $('rotate').disabled=selected!=='belt'
   toolPrice('belt','Belt '+arrows[direction],f.belt)
   toolPrice('chest','Chest',f.chest)
   toolPrice('lab','Lab',catalog.costs.research_center)
@@ -434,10 +438,12 @@ function toolLabels(f){
   toolPrice('furnace','Furnace',catalog.costs.steel_furnace)
   toolPrice('forge','Forge',f.forge)
   toolPrice('shop','Shop',f.shop)
+  if($(selected).disabled)selected='inspect'
   hints.move='Select a movable building to move for free. Mines and the warehouse are fixed.'
   if(moving){
     const warning=dirs.includes(moving.tile)?'Moving this belt discards its cargo. ':''
-    hints.move=warning+'Choose an empty square. Esc or select the original square to cancel.'
+    if($(selected).disabled)selected='inspect'
+  hints.move=warning+'Choose an empty square. Esc or select the original square to cancel.'
   }
   hints.remove='Dismantling refunds '+f.refund_percent+'% of the building and upgrade costs. Contents are lost.'
   $('hint').textContent=hints[selected]
@@ -554,7 +560,7 @@ function choose(id){
   selected=id;$('error').textContent='';toolLabels(state.factory)
 }
 for(const id of Object.keys(hints))$(id).onclick=()=>choose(id)
-$('rotate').onclick=()=>{direction=(direction+1)%4;choose('belt')}
+$('rotate').onclick=()=>{direction=(direction+1)%4;if(state)toolLabels(state.factory)}
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
   if($('choices').open)return
@@ -562,6 +568,7 @@ document.addEventListener('keydown',e=>{
   if(e.target?.matches?.('input,select,textarea,[contenteditable]'))return
   if(e.key.toLowerCase()==='p'&&state)toggleUnit(state.factory.cells[focusCell])
   if(e.key.toLowerCase()==='m')choose('move')
+  if(e.key.toLowerCase()==='d')choose('remove')
   if(e.key.toLowerCase()==='r'&&state&&hover>=0){
     const previous=state.factory.tiles[hover],d=dirs.indexOf(previous)
     if(d<0)return
@@ -748,6 +755,8 @@ function render(data){
   show('distance',distance)
   show('distanceUnit',unit)
   show('padDistance',p.distance_m==null?'':'Lifetime '+distanceParts(p.distance_m).join(' '))
+  show('walkTime',p.session_elapsed_s==null?'–':walkTime(p.session_elapsed_s))
+  show('padTime',p.elapsed_s==null?'':'Lifetime '+walkTime(p.elapsed_s))
   show('steps',p.session_steps??'–')
   show('padSteps',p.steps==null?'':'Lifetime '+p.steps)
   show('grade',p.incline?.toFixed(1)??'–')
@@ -1067,7 +1076,7 @@ function openResearch(){
   root.append('Research uses supplies as you walk. Partial batches earn partial progress.')
   if(!lab){
     root.append('Build a lab next to supply chests or at the end of a belt. Select a project and switch power to the lab.')
-    button(root,'Place lab · '+buildPrice(catalog.costs.research_center),()=>{$('choices').close();choose('lab')})
+    button(root,'Place lab · '+buildPrice(catalog.costs.research_center),()=>{$('choices').close();choose('lab')}).disabled=$('lab').disabled
   }else{
     root.append('Stock includes adjacent chests. Each required material must be available to advance.')
     button(root,'Inspect lab',()=>{$('choices').close();focusCell=pos;choose('inspect');inspector()})

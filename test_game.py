@@ -520,6 +520,23 @@ class Tests(unittest.TestCase):
     def walk(self, metres):
         self.sim.control(dict(add=metres), 0)
 
+    def test_walk_time(self):
+        def check(now, session, total):
+            pad = self.g.snapshot(now)['pad']
+            self.assertEqual((pad['session_elapsed_s'], pad.get('elapsed_s')), (session, total))
+        self.sim.control(dict(speed=1), 0)
+        self.sim.control(dict(speed=0), 1500)
+        self.sim.tick(5000)
+        check(5000, 1, 1)
+        self.g.new_walk()
+        check(5000, 0, 1)
+        self.sim.control(dict(speed=1), 5000)
+        self.sim.control(dict(connected=False), 7000)
+        check(7000, None, None)
+        self.sim.control(dict(connected=True), 12000)
+        self.sim.tick(13000)
+        check(13000, 3, 9)
+
     def test_step_counter(self):
         g = self.g
         def reading(n):

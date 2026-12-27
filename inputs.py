@@ -10,19 +10,21 @@ class Simulator:
         self.reset(now)
 
     def reset(self, now):
-        self.speed = self.incline = self.distance = 0
+        self.speed = self.incline = self.distance = self.elapsed_ms = 0
         self.previous = now
         self.game.link('connected')
         self.tick(now)
 
     def tick(self, now):
+        if self.speed > 0:
+            self.elapsed_ms += now - self.previous
         self.distance += (now-self.previous) * self.speed / 3600
         self.previous = now
         if self.game.status == 'connected':
             self.game.signal, self.game.seen = -58, now
-            packet = struct.pack('<HH', 0x200c, round(self.speed*100))
+            packet = struct.pack('<HH', 0x240c, round(self.speed*100))
             packet += int(self.distance).to_bytes(3, 'little')
-            packet += struct.pack('<hh', round(self.incline*10), 0)
+            packet += struct.pack('<hhH', round(self.incline*10), 0, (self.elapsed_ms // 1000) % 65536)
             # Simulated half-metre steps for testing the pad counter.
             packet += (int(self.distance * 2) % (1 << 24)).to_bytes(3, 'little')
             self.game.receive(packet, now)

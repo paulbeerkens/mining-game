@@ -105,7 +105,7 @@ first item type, even when drained by a belt. Other materials wait.
 can enter immediately and set the new type. Older mixed inventories can
 still be emptied at their respective overflow prices.
 
-Hover over a placed belt and press **R** to turn it clockwise. With **Belt** selected, use **Rotate** to set the direction for new belts. An outward belt draws from the
+Hover over a placed belt and press **R** to turn it clockwise. Use **Rotate** to set the direction for new belts without changing tools. An outward belt draws from the
 chest immediately behind it. Each belt holds one item, shown in five positions at 20% intervals.
 It stops at the end if the next tile cannot accept that item. Placing a receiver immediately transfers blocked cargo, even while stationary. Belts can
 turn, feed another chest or deliver to a shop. Mines prefer an adjacent
@@ -117,7 +117,7 @@ belt direction and sales history. Moving a belt discards its cargo without
 payment and resets its progress. Select the source again or
 press **Esc** to cancel. Mines and the gold warehouse stay fixed.
 
-**Dismantle** immediately removes the selected building unless it is a mine or the warehouse. It refunds 90% of the base and upgrade costs
+Press **D** to select **Dismantle**, then click a building to immediately remove it unless it is a mine or the warehouse. It refunds 90% of the base and upgrade costs
 and discards any inventory on that square. Rotating an
 existing belt preserves its tier and cargo. Use **Debug funds** on the board or in the simulator to add $0.001, $0.01, $1 or $10.
 **Reset inventory** permanently removes both save slots for the active
@@ -190,7 +190,7 @@ chest expansion costs $0.50 for 250 slots. Later levels reach 10,000 slots.
 The dashboard shows mph and feet, switching distances above 100 ft to
 miles with three decimal places. The simulator button adds 10 metres
 (about 32.8 ft). The game and API still use metric units internally.
-**This walk** and **Steps** show session counters. Each **Lifetime**
+**This walk**, **Walk time** (HH:MM:SS) and **Steps** show session counters. Each **Lifetime**
 value is the pad's reported total and can reset with the pad.
 The step reading is an unverified interpretation of
 the final three little-endian bytes on URTM024 packets with flag 0x2000.
@@ -198,7 +198,7 @@ The simulator assumes two steps per metre. Steps do not affect production.
 
 Stop holds the pad stationary. Disconnect simulates lost data while the
 virtual machine keeps moving. Reconnect skips movement missed during the gap.
-New walk resets the session distance and keeps your factory and partial coal.
+New walk resets session distance, time and steps and keeps your factory and partial coal.
 
 The server owns one factory shared by all tabs. Closing a tab doesn't stop
 the simulator. Use Ctrl+C to stop the server. Use a different save prefix

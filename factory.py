@@ -354,13 +354,13 @@ class Game:
     def link(self, status):
         self.status = status
         self.idle_since = None
-        self.last = self.base = self.step_base = None
+        self.last = self.base = self.step_base = self.time_base = None
         self.fields = {}
         self.field_times = {}
 
     def new_walk(self):
         self.idle_since = None
-        self.session = self.session_steps = 0
+        self.session = self.session_steps = self.session_seconds = 0
 
     def boost(self):
         return max(0, min(90, round(self.fields.get('incline', 0) * 10)))
@@ -831,7 +831,12 @@ class Game:
             self.base = distance
             if delta < 0:
                 self.new_walk()
-                self.step_base = None
+                self.step_base = self.time_base = None
+        if 'elapsed_s' in data:
+            seconds = data['elapsed_s']
+            if self.time_base is not None:
+                self.session_seconds += max(0, seconds - self.time_base)
+            self.time_base = seconds
         # The counter changes even while the reported distance stays flat.
         if 'steps' in data:
             steps = data['steps']
@@ -856,6 +861,7 @@ class Game:
         stale = self.last is None or now - self.last >= RULES['stale_ms']
         pad = self.fields.copy()
         pad.update(status=self.status, stale=stale, session_distance_m=self.session,
+                   session_elapsed_s=self.session_seconds if self.time_base is not None else None,
                    session_steps=self.session_steps if self.step_base is not None else None,
                    rssi=self.signal, signal_age_s=None if self.seen is None else (now-self.seen)//1000)
         if stale:
