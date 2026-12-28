@@ -12,9 +12,10 @@ BELT_PERIOD = 500
 FORGE_PERIOD = 1000
 
 # Upgrade prices are incremental. Entry zero buys the second level.
-CHEST_CAPACITIES = (100, 250, 500, 1000, 2500, 5000, 10000)
-CHEST_UPGRADES = (50000, 100000, 250000, 500000, 1000000, 2500000)
-FORGE_CAPACITIES = CHEST_CAPACITIES
+# The first expansion costs 50 overflow coal.
+CHEST_CAPACITIES = (16, 100, 250, 500, 1000, 2500, 5000, 10000)
+CHEST_UPGRADES = (500, 50000, 100000, 250000, 500000, 1000000, 2500000)
+FORGE_CAPACITIES = (10,) + CHEST_CAPACITIES[1:]
 FORGE_UPGRADES = CHEST_UPGRADES
 MINE_SPEEDS = (1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24)
 MINE_UPGRADES = (10000, 30000, 100000, 300000, 1000000, 3000000,
@@ -68,9 +69,11 @@ for i, inputs in enumerate((dict(iron=50), dict(iron_bar=100), dict(steel_bar=25
             ('belt'+str(i-1) if i else 'iron_mining',))
 for key, title, hours, amounts in (
         ('chest','Chest',(1,2,3,4,6),(100,100,250,500,1000)),
-        ('forge','Forge and lab',(2,3,4,6,8),(100,250,500,1000,2500))):
+        ('forge','Machine and lab',(2,3,4,6,8),(100,250,500,1000,2500))):
+    project(key+'0', title+' capacity 250', 30*hours[0],
+            {'iron' if key == 'chest' else 'iron_bar': 50}, ('iron_mining',))
     for i in range(1,6):
         material = 'iron' if key == 'chest' and i == 1 else 'iron_bar'
-        project(key+str(i), title+' capacity '+str(CHEST_CAPACITIES[i+1]),
+        project(key+str(i), title+' capacity '+str(CHEST_CAPACITIES[i+2]),
                 60*hours[i-1], {material: amounts[i-1]},
-                (key+str(i-1) if i>1 else 'iron_mining',))
+                (key+str(i-1),))

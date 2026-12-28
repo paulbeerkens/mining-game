@@ -130,11 +130,14 @@ async def request(reader, writer):
     method, path, _ = (await reader.readline()).decode().split()
     length = 0
     mime = ''
+    calendar = None
     for _ in range(48):
         line = await reader.readline()
         if line == b'\r\n':
             break
         key, val = line.decode().lower().split(':', 1)
+        if key == 'x-walk-day':
+            calendar = val.strip()
         if key == 'content-length':
             length = int(val)
         if key == 'content-type':
@@ -148,6 +151,10 @@ async def request(reader, writer):
     debug = sim is not None or hardware_debug
     status = '200 OK'
     try:
+        if calendar and path == '/api/state' and method == 'GET':
+            day, remaining = map(int, calendar.split(','))
+            if 0 < day < 100000 and 0 < remaining <= 90000000:
+                game.sync_day(day, clock() + remaining)
         if not debug and game.override is not None:
             game.set_slots(None)
         if method == 'GET' and path == '/api/catalog':
@@ -194,6 +201,7 @@ async def request(reader, writer):
                 game.build(data.get('pos'), data.get('tile'), data.get('previous'))
             elif path == '/api/walk':
                 game.new_walk()
+                game.checkpoint()
             elif path == '/api/sim' and sim:
                 sim.control(data, clock())
             else:

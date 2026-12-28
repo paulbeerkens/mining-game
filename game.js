@@ -186,12 +186,14 @@ function chest(f){
   plate(-41,-40,82,82,'#c9d6c8','#537376','#283a3b')
   plate(-30,-30,60,57,'#22201d','#100f0e','#879e95')
   const total=f.count??0
-  for(let j=0;j<Math.ceil(total/f.capacity*16);j++)
+  for(let j=0;j<Math.ceil(Math.min(1,total/f.capacity)*16);j++)
     if(!['coal','iron','mixed'].includes(f.material))product(-19+j%4*13,16-Math.floor(j/4)*12,6,f.material)
     else rock(-19+j%4*13,16-Math.floor(j/4)*12,7,j<Math.round(f.iron/f.capacity*16))
   for(const x of [-34,34])for(const y of [-33,32])bolt(x,y)
-  if(f.level)plate(-19,26,38,13,'#ffda72','#be7d26','#6a4619')
-  label(0,57,total+'/'+f.capacity)
+  const count=total+'/'+f.capacity
+  // Keep even a full 10000/10000 label inside the chest's tile.
+  c.scale(Math.min(1,88/(count.length*10+14)),1)
+  label(0,40,count,f.level?brass:'#fff1ce')
 }
 function shop(){
   plate(-40,-40,80,80,'#ffdb80','#bd7928','#663e19')
@@ -328,6 +330,16 @@ function track(f){
 function placement(){
   return {lab:'R',furnace:'T',factory:'A'}[selected] || (selected==='belt'?dirs[direction]:selected==='chest'?'B':selected==='shop'?'$':selected==='forge'?'F':'.')
 }
+function chestError(tiles,pos,tile,source=-1){
+  const major='CIUX$FRTA'
+  if(tile!=='B'&&!major.includes(tile))return ''
+  const adjacent=i=>offsets.map(step=>i+step).filter(j=>
+    j>=0&&j<tiles.length&&j!==source&&Math.abs(j%12-i%12)<=1)
+  const buildings=i=>adjacent(i).filter(j=>major.includes(tiles[j])).length
+  const conflict=tile==='B'?buildings(pos)>1:
+    adjacent(pos).some(i=>tiles[i]==='B'&&buildings(i)>0)
+  return conflict?'Only one major building per chest. Use a belt between them.':''
+}
 function moveError(f,pos){
   if(pos<0||pos>=f.tiles.length)return 'Choose a square on the map.'
   if('CIUX'.includes(f.tiles[pos]))return 'Mines and the warehouse are fixed.'
@@ -338,7 +350,7 @@ function moveError(f,pos){
     const end=pos+offsets[d]
     if(end<0||end>=f.tiles.length||Math.abs(end%12-pos%12)>1)return 'Belt would point off the map.'
   }
-  return ''
+  return chestError(f.tiles,pos,moving.tile,moving.pos)
 }
 function frame(t){
   requestAnimationFrame(frame)
@@ -357,12 +369,13 @@ function frame(t){
         c.strokeStyle='#75e5da';c.lineWidth=4
         c.strokeRect(X(i)-47,Y(i)-47,94,94)
       }
+      if(cell.conflict)label(X(i),Y(i)+4,'!','#ff9388')
       if(cell.powered&&cell.unit===cell.uid)badge(X(i)+34,Y(i)-33)
     }
   }
   const removing=selected==='remove'
   if(hover>=0){
-    const invalid=selected==='move'&&moveError(f,hover)
+    const invalid=selected==='move'?moveError(f,hover):f.tiles[hover]==='.'&&chestError(f.tiles,hover,placement())
     box(X(hover)-49,Y(hover)-49,98,98,removing||invalid?'#ff453d66':selected==='move'?'#59d7c850':'#ffdf7938')
     if(moving&&!invalid){
       c.globalAlpha=.7
@@ -370,9 +383,9 @@ function frame(t){
       tile(hover,moving.tile,f,dirs.includes(moving.tile)?{...source,cargo:'',progress:0}:source)
       c.globalAlpha=1
     }
-    if(placement()!=='.'&&f.tiles[hover]==='.'){
+    if(!invalid&&placement()!=='.'&&f.tiles[hover]==='.'){
       c.globalAlpha=.65
-      tile(hover,placement(),f,{level:0,coal:0,iron:0,capacity:100,progress:0,target:1})
+      tile(hover,placement(),f,{level:0,coal:0,iron:0,capacity:placement()==='B'?16:10,progress:0,target:1})
       c.globalAlpha=1
     }
   }
@@ -392,8 +405,8 @@ const hints={
   furnace:'Research steelmaking, then feed iron bars and coal by belt.',
   factory:'Assemble gears, copper wire and motors. Inspect to choose a recipe.',
   inspect:'Select a square to inspect. Double-click, double-tap or press P to switch power.',
-  chest:'Place a buffer next to a mine or at the end of a belt.',
-  belt:'Point away from a chest to draw stock. Rotate sets direction. R turns a belt under the pointer.',
+  chest:'One major building per chest. Belts can use any free side.',
+  belt:'Point away from a chest to draw stock. R rotates the preview or the belt under the pointer.',
   forge:'Feed coal and iron ore by belt. Place a chest beside the forge or point a belt away from it.',
   shop:'Deliver items here for full price.',
   move:'',remove:''
@@ -466,12 +479,15 @@ function inspector(){
     const rate=m=>speed*1000/60*(1+f.boost/100)*m/(target/100)
     const factors=mph(speed)+' mph × '+(1+f.boost/100).toFixed(2)+' incline × '+mult+' level speed'
     if(t==='B'){
-      title='Chest · Level '+(level+1)
+      title=cell.conflict?'Chest · Too many neighbors':'Chest · Level '+(level+1)
       const material=itemName(cell.material)
       summary=cell.count+' / '+cell.capacity+' stored · '+(material?material+' only':'Accepts any one item type')
       if(material==='mixed')summary=cell.coal+' coal · '+cell.iron+' iron ore · Empty to accept new items'
-      info='Overflow pays '+f.overflow_percent+'% of shop price. Chest sales: '+cell.sold+' items · '+money(cell.earned)
+      info='Overflow pays '+f.overflow_percent+'% of shop price.'
       if(material)info+=' Empty to change item type.'
+      if(cell.count>cell.capacity)info='Existing items retained. New deliveries sell at overflow prices until space opens up.'
+      if(cell.conflict)info='Direct transfers paused. Leave only one major building beside this chest and use belts for the others.'
+      info+=' Lifetime overflow · '+money(cell.overflow_earned)
       gauge.hidden=false;gauge.max=cell.capacity;gauge.value=cell.count
       empty.hidden=false
       empty.disabled=pending||!material
@@ -509,7 +525,7 @@ function inspector(){
       if(catalog.machines[t].length>1)option('Recipe',()=>openRecipes(i))
     }else if(t==='$'){
       title='Shop'
-      summary=cell.sold+(cell.sold===1?' item':' items')+' sold · '+money(cell.earned)+' earned'
+      summary='Lifetime · '+cell.sold+(cell.sold===1?' item':' items')+' sold · '+money(cell.earned)+' earned'
       info='Full price per delivery · Coal '+money(f.prices.coal)+' · Iron ore '+money(f.prices.iron)+' · Iron bar '+money(f.prices.iron_bar)
     }else if(cell.locked){
       title=machineName[t]+' · Locked'
@@ -546,7 +562,7 @@ function inspector(){
       option('View research',openResearch)
     }else if(price!=null){
       buy.hidden=false;buy.disabled=pending||f.coins<price
-      buy.textContent=action+' · '+money(price)
+      buy.textContent=action+' · '+buildPrice(price)
     }
   }
   $('title').textContent=title
@@ -569,7 +585,12 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='p'&&state)toggleUnit(state.factory.cells[focusCell])
   if(e.key.toLowerCase()==='m')choose('move')
   if(e.key.toLowerCase()==='d')choose('remove')
-  if(e.key.toLowerCase()==='r'&&state&&hover>=0){
+  if(e.key.toLowerCase()==='r'&&state){
+    if(selected==='belt'&&(hover<0||state.factory.tiles[hover]==='.')){
+      $('rotate').click()
+      return
+    }
+    if(hover<0)return
     const previous=state.factory.tiles[hover],d=dirs.indexOf(previous)
     if(d<0)return
     if(lastTap?.pos===hover)clearTap()
@@ -640,6 +661,8 @@ canvas.onclick=e=>{
   $('error').textContent=''
   inspector()
   if(selected==='inspect'||selected==='move')return
+  const error=previous==='.'&&chestError(f.tiles,pos,placement())
+  if(error){$('error').textContent=error;return}
   api('build',{pos,tile:placement(),previous})
 }
 // Physical commands bypass the game request queue. Never retry a lost reply.
@@ -724,6 +747,21 @@ $('pausePad').onclick=()=>padCommand('pause')
 $('stopPad').onclick=()=>padCommand('stop')
 
 let pending=false, queue=Promise.resolve()
+let debugUnlocked=false
+function debugPanel(data){
+  const canToggle=data.debug&&!data.controls
+  const visible=data.debug&&(data.controls!=null||debugUnlocked)
+  const toggle=$('toggleDebug')
+  toggle.hidden=!canToggle
+  toggle.textContent=debugUnlocked?'Lock debug':'Unlock debug'
+  toggle.setAttribute('aria-expanded',String(!!visible))
+  $('debug').hidden=!visible
+  $('storage').hidden=!visible||data.system.flash_total==null
+}
+$('toggleDebug').onclick=()=>{
+  debugUnlocked=!debugUnlocked
+  debugPanel(state)
+}
 function render(data){
   const {pad:p,factory:f,system:h}=data
   if(moving&&f.tiles[moving.pos]!==moving.tile){
@@ -754,11 +792,18 @@ function render(data){
   const [distance,unit]=distanceParts(p.session_distance_m)
   show('distance',distance)
   show('distanceUnit',unit)
-  show('padDistance',p.distance_m==null?'':'Lifetime '+distanceParts(p.distance_m).join(' '))
+  function historyRows(id,key,format){
+    const today=p['today_'+key]??0, previous=p['previous_'+key]??0
+    show('today'+id,format(today))
+    show('previous'+id,p.previous_day==null?'–':format(previous))
+    show('pad'+id,format(p['lifetime_'+key]??0))
+    $('today'+id).parentElement.classList.toggle('ahead',p.previous_day!=null&&today>previous)
+  }
+  historyRows('Distance','distance_m',m=>distanceParts(m).join(' '))
   show('walkTime',p.session_elapsed_s==null?'–':walkTime(p.session_elapsed_s))
-  show('padTime',p.elapsed_s==null?'':'Lifetime '+walkTime(p.elapsed_s))
+  historyRows('Time','elapsed_s',walkTime)
   show('steps',p.session_steps??'–')
-  show('padSteps',p.steps==null?'':'Lifetime '+p.steps)
+  historyRows('Steps','steps',n=>n.toLocaleString())
   show('grade',p.incline?.toFixed(1)??'–')
   show('coins',money(f.coins,f.half_unit))
   const connected=p.status==='connected'
@@ -767,7 +812,7 @@ function render(data){
   show('signal',(data.controls?'Simulated':'BLE scan')+' · '+(p.rssi==null?'No signal sample':p.rssi+' dBm · '+p.signal_age_s+'s ago'))
   $('wifi').hidden=h.heap==null
   show('wifi','Wi-Fi · '+(h.wifi==null?'No sample':h.wifi+' dBm · '+h.wifi_age_s+'s ago'))
-  $('storage').hidden=!data.debug||h.flash_total==null
+  debugPanel(data)
   const hardware=h.heap==null?[]:[
     h.mhz+' MHz',
     'Chip '+(h.chip_c==null?'–':Math.round(h.chip_c)+' °C'),
@@ -775,7 +820,6 @@ function render(data){
     'flash '+Math.floor(h.flash/1024)+' KiB free'
   ]
   show('stats',[...hardware,'Up '+h.uptime+'s'].join(' · '))
-  $('debug').hidden=!data.debug
   document.querySelector('.controls').hidden=!data.controls
   if(data.controls){
     if(document.activeElement!==$('s'))$('s').value=(data.controls.speed/KM_PER_MILE).toFixed(1)
@@ -808,13 +852,18 @@ function labels(){
   $('sv').value=Number($('s').value).toFixed(1)+' mph'
   $('iv').value=$('i').value+' %'
 }
+// Send a local calendar day and the actual time left on it, including DST.
+function walkDay(){
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth(), d=now.getDate()
+  return Date.UTC(y,m,d)/86400000+','+(new Date(y,m,d+1)-now)
+}
 // Serialize polls and actions. A new server can restart its revision at one.
 function api(path='state',body){
   queue=queue.then(async()=>{
     const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),4000)
     try{
       const response=await fetch('/api/'+path,{signal:abort.signal,...(body?{
-        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{'X-Walk-Day':walkDay()}})})
       const data=await response.json()
       if(!response.ok){$('error').textContent=data.error;return}
       if(path==='build'&&body.tile!=='.'&&selected!=='belt'&&placement()===body.tile)selected='inspect'
@@ -1088,7 +1137,7 @@ function openResearch(){
     if(category!==section){
       section=category
       const h=document.createElement('h3')
-      h.textContent=({belt:'Conveyors',chest:'Chest storage',forge:'Forge and lab storage',power:'Power'})[category]||category
+      h.textContent=({belt:'Conveyors',chest:'Chest storage',forge:'Machine and lab storage',power:'Power'})[category]||category
       root.append(h)
     }
     const missing=r.requires.filter(k=>!f.tech.includes(k)).map(k=>catalog.research[k].name)

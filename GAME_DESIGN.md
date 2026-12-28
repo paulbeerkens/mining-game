@@ -4,7 +4,7 @@
 
 Walking distance powers a persistent 12 × 7 factory. The coal, copper and
 iron mines and the gold warehouse are fixed. A new game starts with a
-powered coal mine at E2 and a 100-item chest at E3. Copper is at B5
+powered coal mine at E2 and a 16-item chest at E3. Copper is at B5
 and iron is at J2. Coal sells for $0.001 at a shop,
 iron ore for $0.002 and iron bars for $0.005. Overflow pays 10% of shop
 value. Prices are integer units of $0.00001. Dismantling refunds 90% of
@@ -37,7 +37,7 @@ Reducing capacity releases the newest assignments first.
 
 ## Research and progression
 
-One lab costs $0.050 and holds two types with 100 items per type initially.
+One lab costs $0.050 and holds two types with 10 items per type initially.
 Its tile shows compact counts. Full buffers sell surplus at overflow prices.
 A third material waits for space. Players can sell either stored type.
 Powered belts can supply an unpowered lab. While walking, a powered lab
@@ -51,17 +51,19 @@ Completed projects are permanent.
 
 | Milestone | Condition | Example total distance at 0% incline |
 |---|---|---:|
-| Coal shop | $0.035 after first belt | 6,000 m |
-| Lab | After selling the first full chest | 6,500 m |
-| Start iron mining research | Deliver 100 coal | 8,000 m |
-| Unlock iron | 3,219 research meters | 11,219 m |
-| Power II | Deliver 50 iron ore, earn 402 research meters | 12,371 m |
+| First chest expansion | Sell 50 overflow coal | 660 m |
+| Coal shop | $0.035 after first belt | 6,500 m |
+| Lab | After selling the first full chest | 7,000 m |
+| Start iron mining research | Deliver 100 coal | 8,500 m |
+| Unlock iron | 3,219 research meters | 11,719 m |
+| Power II | Deliver 50 iron ore, earn 402 research meters | 12,871 m |
 
 The README gives the exact route. Research replaces the cash iron unlock.
 Power II requires iron mining. Later projects provide up to eight slots.
 Conveyor materials require research and a purchase for each upgraded tile.
-Chest, forge and lab capacities start at 100 per input. The first expansion to
-250 is available immediately. Chest and shared forge/lab technologies unlock 500, 1,000,
+Chests start at 16 items, one per icon slot. Machines and labs start at 10 per input. The first
+expansion to 100 costs $0.005 without research. Separate chest and shared
+machine/lab technologies unlock 250, 500, 1,000,
 2,500, 5,000 and 10,000. Each upgrade still costs money.
 
 ## Industry and victory
@@ -70,6 +72,13 @@ Coal fuels both iron and copper smelting. A steel furnace combines iron
 bars and coal. Factories make gears, copper wire and motors. See economy.py
 for all requirements and prices. Each batch takes 10 production metres.
 Inputs can arrive without power and excess sells at overflow prices.
+A chest can share an edge with at most one mine, shop, lab, production
+machine or warehouse in total. Diagonals and other chests do not count.
+Use up to four belts, or three if a building occupies one side. For example,
+use mine → chest → belt → lab. In older layouts, a chest marked **!** keeps
+its inventory and belt connections but pauses direct transfers until moved
+away from the extra building.
+
 Output goes to compatible adjacent chests first, then outward powered belts.
 A machine with a blocked output holds one finished product and pauses.
 

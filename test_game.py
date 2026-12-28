@@ -111,6 +111,8 @@ class Tests(unittest.TestCase):
         g.stock['coins'] = 500000
         for pos, tile in [(29,'E'), (30,'E'), (31,'F'), (40,'S'), (52,'F')]:
             g.build(pos,tile,'.')
+        g.buy(31,'F',0)
+        g.buy(52,'F',0)
         g.configure(52,self.cell(52)['uid'],'copper_bar')
         self.power(29,40)
         self.assertNotEqual(g.units[29], g.units[40])
@@ -160,7 +162,7 @@ class Tests(unittest.TestCase):
         self.developed()
         g = self.g
         g.add_funds(100000)
-        g.build(42,'B','.')
+        g.move(28,42,'B')
         for pos,dest,tile in [(43,44,'E'),(54,66,'S'),(41,40,'W'),(30,18,'N')]:
             g.build(pos,tile,'.')
             g.build(dest,'$','.')
@@ -172,6 +174,7 @@ class Tests(unittest.TestCase):
 
     def test_previous_v5_layout_keeps_mine_state_and_assignments(self):
         s = initial()
+        del s['storage_base']
         layout = list(s['tiles'])
         layout[16],layout[49],layout[28],layout[50] = 'U','C','.','B'
         s['tiles'] = ''.join(layout)
@@ -267,6 +270,7 @@ class Tests(unittest.TestCase):
         g.add_funds(1000000)
         g.build(29,'E','.')
         g.build(30,'R','.')
+        g.buy(30,'R',0)
         uid = self.cell(30)['uid']
         with self.assertRaises(ValueError):
             g.buy(29,'E',0)
@@ -306,6 +310,7 @@ class Tests(unittest.TestCase):
         uid = self.cell(30)['uid']
         g.configure(30, uid, 'iron_mining')
         self.power(30)
+        g.buy(30,'R',0)
         self.cell(30)['coal'] = 22
         self.walk(322)
         self.assertEqual(self.cell(30)['coal'], 12)
@@ -366,23 +371,68 @@ class Tests(unittest.TestCase):
         self.assertEqual(lab['progress'], target//10)
         self.assertEqual((lab['iron_bar'],lab['copper_bar']), (0,2))
 
-    def test_lab_pull_with_one_slot_and_no_belts(self):
+    def test_chest_neighbor_limit_on_build_and_move(self):
+        g = self.g
+        g.add_funds(1000000)
+        self.developed()
+        for tile in 'R$FTA':
+            with self.assertRaisesRegex(ValueError, 'one major'):
+                g.build(29, tile, '.')
+        g.build(30,'R','.')
+        g.build(41,'$','.')
+        before = json.dumps(g.stock)
+        with self.assertRaisesRegex(ValueError, 'one major'):
+            g.build(29,'B','.')
+        with self.assertRaisesRegex(ValueError, 'one major'):
+            g.move(28,29,'B')
+        with self.assertRaisesRegex(ValueError, 'one major'):
+            g.move(30,29,'R')
+        self.assertEqual(json.dumps(g.stock), before)
+        g.build(29,'E','.')
+        g.build(27,'W','.')
+        g.build(40,'S','.')
+
+    def test_legacy_chest_conflict_can_be_repaired(self):
         g = self.g
         g.add_funds(100000)
+        g.move(28, 42, 'B')
         g.build(29, 'R', '.')
         g.configure(29, self.cell(29)['uid'], 'iron_mining')
+        stock = g.stock
+        stock['tiles'] = stock['tiles'][:28]+'B'+stock['tiles'][29:42]+'.'+stock['tiles'][43:]
+        stock['cells']['28'] = stock['cells'].pop('42')
+        stock['cells']['28']['coal'] = 5
+        g.store.save(stock)
+        restored = Game(Store(self.path))
+        restored.advance(1000)
+        view = restored.snapshot(0)['factory']['cells']
+        self.assertTrue(view['28']['conflict'])
+        self.assertEqual(view['28']['coal'], 5)
+        self.assertEqual(view['29']['nearby'], {})
+        restored.move(29,30,'R')
+        restored.advance(1000)
+        self.assertEqual(restored.stock['cells']['28']['coal'], 6)
+
+    def test_lab_pull_from_dedicated_chest(self):
+        g = self.g
+        g.add_funds(100000)
+        g.build(42, 'R', '.')
+        g.buy(28,'B',0)
+        g.buy(42,'R',0)
+        g.configure(42, self.cell(42)['uid'], 'iron_mining')
         self.walk(1000)
         self.assertEqual(self.cell(28)['coal'], 100)
-        self.assertEqual(self.cell(29).get('coal', 0), 0)
-        self.power(29)
+        self.assertEqual(self.cell(42).get('coal', 0), 0)
+        g.move(28,41,'B')
+        self.power(42)
         self.walk(10)
         self.assertEqual(g.slots(), 1)
-        self.assertEqual(self.cell(28)['coal'], 0)
-        self.assertEqual(self.cell(28)['material'], 'coal')
-        self.assertEqual(self.cell(29)['coal'], 100)
-        self.assertEqual(self.cell(29)['progress'], 1000)
+        self.assertEqual(self.cell(41)['coal'], 0)
+        self.assertEqual(self.cell(41)['material'], 'coal')
+        self.assertEqual(self.cell(42)['coal'], 100)
+        self.assertEqual(self.cell(42)['progress'], 1000)
         g.advance(320900)
-        self.assertEqual(self.cell(29)['coal'], 0)
+        self.assertEqual(self.cell(42)['coal'], 0)
         self.assertIn('iron_mining', g.stock['tech'])
 
     def test_lab_uses_surplus_from_adjacent_chests(self):
@@ -391,9 +441,11 @@ class Tests(unittest.TestCase):
         self.cell(21)['locked'] = 0
         g.add_funds(100000)
         g.build(52, 'R', '.')
+        g.buy(52,'R',0)
         g.configure(52, self.cell(52)['uid'], 'copper_mining')
         for pos in (51, 53, 40, 41):
             g.build(pos, 'B', '.')
+            g.buy(pos,'B',0)
             for _ in range(100):
                 g.deliver(g.stock, self.cell(pos), 'iron_bar')
         self.power(52)
@@ -418,6 +470,7 @@ class Tests(unittest.TestCase):
         g = self.g
         g.add_funds(100000)
         g.build(30,'R','.')
+        g.buy(30,'R',0)
         lab = self.cell(30)
         for _ in range(101):
             self.assertTrue(g.deliver(g.stock,lab,'coal'))
@@ -440,11 +493,11 @@ class Tests(unittest.TestCase):
         g.stock['coins'] = 10000000
         g.build(30,'R','.')
         g.buy(30,'R',0)
-        self.assertEqual(g.snapshot(0)['factory']['cells']['30']['capacity'],250)
+        self.assertEqual(g.snapshot(0)['factory']['cells']['30']['capacity'],100)
         with self.assertRaises(ValueError):
             g.buy(30,'R',1)
         self.developed()
-        for level in range(1,6):
+        for level in range(1,7):
             g.buy(30,'R',level)
         view = g.snapshot(0)['factory']['cells']['30']
         self.assertEqual(view['capacity'],10000)
@@ -458,7 +511,7 @@ class Tests(unittest.TestCase):
         uid = self.cell(52)['uid']
         self.power(52)
         # Prioritize forge/lab storage before projects requiring larger supplies.
-        order = ['iron_mining','forge1','forge2','forge3']
+        order = ['iron_mining','forge0','forge1','forge2','forge3']
         order.extend(k for k in econ.RESEARCH if k not in order)
         for name in order:
             project = econ.RESEARCH[name]
@@ -532,13 +585,103 @@ class Tests(unittest.TestCase):
         check(5000, 0, 1)
         self.sim.control(dict(speed=1), 5000)
         self.sim.control(dict(connected=False), 7000)
-        check(7000, None, None)
+        check(7000, 2, None)
         self.sim.control(dict(connected=True), 12000)
         self.sim.tick(13000)
         check(13000, 3, 9)
 
-    def test_step_counter(self):
+    def test_chest_overflow_history(self):
         g = self.g
+        self.walk(180)
+        g.empty_chest(28, 0)
+        self.assertEqual(self.cell(28)['overflow_earned'], 2 * econ.overflow_price('coal'))
+        for _ in range(17):
+            self.assertTrue(g.deliver(g.stock, self.cell(28), 'iron'))
+        g.move(28, 29, 'B')
+        restored = Game(Store(self.path))
+        chest = restored.stock['cells']['29']
+        expected = 2 * econ.overflow_price('coal') + econ.overflow_price('iron')
+        self.assertEqual(chest['overflow_earned'], expected)
+        self.assertEqual(chest['earned'], expected + 16 * econ.overflow_price('coal'))
+
+    def test_daily_walk_totals(self):
+        g = self.g
+        self.walk(2)
+        g.sync_day(100, 11000)
+        self.sim.control(dict(speed=3.6), 0)
+        self.sim.tick(10000)
+        g.new_walk()
+        self.sim.tick(11000)
+        def totals(game, prefix):
+            pad = game.snapshot(11000)['pad']
+            return tuple(pad[prefix + k] for k in ('distance_m', 'elapsed_s', 'steps'))
+        self.assertEqual(totals(g, 'previous_'), (12, 10, 24))
+        self.assertEqual(totals(g, 'today_'), (1, 1, 2))
+        g.checkpoint()
+        restored = Game(Store(self.path))
+        Simulator(restored, 0).control(dict(add=3), 0)
+        restored.sync_day(101, 50000)
+        restored.sync_day(101, 50000)
+        self.assertEqual(totals(restored, 'today_'), (4, 1, 8))
+        self.assertEqual(totals(restored, 'previous_'), (12, 10, 24))
+        restored.sync_day(103, 50000)
+        self.assertEqual(totals(restored, 'today_'), (0, 0, 0))
+        self.assertEqual(totals(restored, 'previous_'), (4, 1, 8))
+        self.assertEqual(totals(restored, 'lifetime_'), (16, 11, 32))
+
+    def test_previous_active_day_across_power_cycles(self):
+        g = self.g
+        g.sync_day(100, 86400000)
+        self.walk(20)
+        self.assertNotIn('previous_day', g.snapshot(0)['pad'])
+        g.checkpoint()
+        # Boot after two days off and start walking before opening the UI.
+        g = Game(Store(self.path))
+        Simulator(g, 0).control(dict(add=7), 0)
+        g.sync_day(103, 86400000)
+        pad = g.snapshot(0)['pad']
+        self.assertEqual((pad['previous_day'], pad['previous_distance_m'],
+                          pad['today_distance_m']), (100, 20, 7))
+        # Leave the board on through multiple inactive midnights.
+        for day in (1, 2, 5):
+            pad = g.snapshot(day * 86400000)['pad']
+            self.assertEqual((pad['previous_day'], pad['previous_distance_m'],
+                              pad['previous_steps'], pad['today_distance_m']), (103, 7, 14, 0))
+        g.checkpoint()
+        g = Game(Store(self.path))
+        g.sync_day(111, 86400000)
+        Simulator(g, 0).control(dict(add=8), 0)
+        pad = g.snapshot(0)['pad']
+        self.assertEqual((pad['previous_day'], pad['previous_distance_m'],
+                          pad['today_distance_m']), (103, 7, 8))
+
+    def test_walk_reboot(self):
+        def check(game, session, lifetime):
+            pad = game.snapshot(0)['pad']
+            for prefix, expected in [('session_', session), ('lifetime_', lifetime)]:
+                self.assertEqual(tuple(pad[prefix + k] for k in
+                                       ('distance_m', 'elapsed_s', 'steps')), expected)
+
+        self.sim.control(dict(speed=3.6), 0)
+        self.sim.tick(12000)
+        self.g.checkpoint()
+        g = Game(Store(self.path))
+        check(g, (12, 12, 24), (12, 12, 24))
+        sim = Simulator(g, 0)
+        sim.control(dict(add=3), 0)
+        check(g, (15, 12, 30), (15, 12, 30))
+        g.new_walk()
+        g.checkpoint()
+        g = Game(Store(self.path))
+        check(g, (0, 0, 0), (15, 12, 30))
+        g.link('connected')
+        for n in (500, 500, 503):
+            g.receive(bytes.fromhex('0120') + n.to_bytes(3, 'little'), 0)
+        g.checkpoint()
+        check(Game(Store(self.path)), (0, 0, 3), (15, 12, 33))
+
+    def test_step_counter(self):
+        g = Game(Store(self.path))
         def reading(n):
             g.receive(bytes.fromhex('0120') + n.to_bytes(3, 'little'), 0)
         g.link('connected')
@@ -560,22 +703,22 @@ class Tests(unittest.TestCase):
 
     def test_example_and_recovery(self):
         g = self.g
-        self.walk(1000)
+        self.walk(160)
         self.walk(33)
-        self.assertEqual((self.cell(28)['coal'], g.stock['coins']), (100,30))
-        g.stock['coins'] = 50000
+        self.assertEqual((self.cell(28)['coal'], g.stock['coins']), (16,30))
+        g.stock['coins'] = 500
         g.buy(28, 'B', 0)
         g.buy(28, 'B', 0)
         self.assertEqual(g.stock['coins'], 0)
         self.walk(7)
-        self.assertEqual(self.cell(28)['coal'], 101)
+        self.assertEqual(self.cell(28)['coal'], 17)
         g.checkpoint()
         restored = Game(Store(self.path))
         self.assertEqual(restored.stock, g.stock)
         self.assertIsNone(restored.base)
         Path(self.path+'0').write_text('[5,2,')
         fallback = Game(Store(self.path))
-        self.assertEqual(fallback.stock['cells']['28']['coal'], 100)
+        self.assertEqual(fallback.stock['cells']['28']['coal'], 16)
         self.assertEqual(fallback.stock['cells']['16']['progress'], 300)
 
 
@@ -610,6 +753,7 @@ class Tests(unittest.TestCase):
 
     def test_independent_chests(self):
         self.developed()
+        self.cell(28)['level'] = 1
         self.walk(1000)
         self.walk(30)
         self.g.stock['coins'] = 3500
@@ -617,6 +761,7 @@ class Tests(unittest.TestCase):
         g.build(29, 'E', '.')
         self.power(29)
         g.build(30, 'B', '.')
+        self.cell(30)['level'] = 1
         self.cell(30).update(coal=95)
         self.walk(4)
         self.assertEqual(self.cell(28)['coal'], 99)
@@ -788,9 +933,10 @@ class Tests(unittest.TestCase):
 
     def test_from_coal_to_power_ii(self):
         g = self.g
-        for _ in range(2):
-            self.walk(1000)
-        self.walk(500)
+        self.walk(660)
+        g.buy(28,'B',0)
+        for distance in (1000,1000,340):
+            self.walk(distance)
         g.build(29,'E','.')
         for distance in (1000,1000,1000,500):
             self.walk(distance)
@@ -801,6 +947,7 @@ class Tests(unittest.TestCase):
         g.move(30,31,'$')
         g.build(30,'R','.')
         uid = self.cell(30)['uid']
+        g.buy(30,'R',0)
         with self.assertRaises(ValueError):
             g.configure(30,uid,'power2')
         g.configure(30,uid,'iron_mining')
@@ -815,10 +962,11 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.cell(21)['locked'])
         self.walk(1)
         self.assertFalse(self.cell(21)['locked'])
-        self.assertEqual(g.session,11219)
+        self.assertEqual(g.session,11719)
         g.build(33,'B','.')
         g.build(45,'S','.')
         g.move(30,57,'R')
+        g.buy(33,'B',0)
         g.configure(57,uid,'power2')
         self.power(21)
         self.walk(500)
@@ -829,7 +977,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(g.slots(),1)
         self.walk(1)
         self.assertEqual(g.slots(),2)
-        self.assertEqual(g.session,12371)
+        self.assertEqual(g.session,12871)
         self.power(16)
         self.assertEqual(len(g.stock['power']),2)
         self.assertEqual(Game(Store(self.path)).slots(),2)
@@ -854,8 +1002,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.cell(55)['earned'], 500)
         self.walk(100)
         self.assertEqual(self.cell(55)['sold'], 11)
+        sim = Simulator(restored, 0)
         for _ in range(106):
-            restored.advance(100)
+            sim.control(dict(add=1), 0)
         self.assertEqual(restored.stock, g.stock)
 
     def test_forge_stockpiles_while_blocked_and_releases_to_chest(self):
@@ -863,6 +1012,7 @@ class Tests(unittest.TestCase):
         g = self.g
         g.add_funds(1000000)
         g.build(54, 'F', '.')
+        g.buy(54,'F',0)
         g.build(28, '.', 'B')  # Isolate the balance from starting chest overflow.
         self.power(54)
         forge = self.cell(54)
@@ -893,7 +1043,50 @@ class Tests(unittest.TestCase):
         g.empty_chest(56, 0)
         self.assertEqual(g.stock['coins'] - before, 250)
         g.build(55, '.', 'F')
-        self.assertEqual(g.stock['coins'] - before, 250 + 130950)
+        self.assertEqual(g.stock['coins'] - before, 250 + 131400)
+
+    def test_one_time_chest_resize(self):
+        from resize_chests import resize_chests
+        g = self.g
+        self.developed()
+        g.add_funds(1000000)
+        for pos, tile in [(30,'B'), (32,'B'), (35,'B'), (42,'R')]:
+            g.build(pos,tile,'.')
+        for pos in (28,30,32):
+            g.buy(pos,'B',0)
+        g.buy(32,'B',1)
+        g.buy(42,'R',0)
+        self.walk(730)
+        g.checkpoint()
+        balance = g.stock['coins']
+        self.assertEqual(resize_chests(self.path), 2)
+        g = Game(Store(self.path))
+        view = g.snapshot(0)['factory']['cells']
+        self.assertEqual([view[k]['capacity'] for k in ('28','30','32','35','42')],
+                         [16,16,250,16,100])
+        self.assertEqual(view['28']['count'],73)
+        g.advance(1000)
+        self.assertEqual(g.stock['coins'],balance+10)
+        g.buy(28,'B',0)
+        self.assertEqual(resize_chests(self.path),0)
+        self.assertEqual(Game(Store(self.path)).stock,g.stock)
+
+    def test_resize_older_save_and_skip_missing_save(self):
+        from resize_chests import resize_chests
+        self.assertEqual(resize_chests(self.path),0)
+        slot = Path(self.path+'1')
+        self.assertFalse(slot.exists())
+        slot.write_text('invalid')
+        with self.assertRaises(ValueError):
+            resize_chests(self.path)
+        old = initial()
+        del old['storage_base']
+        old['cells']['28']['coal'] = 100
+        slot.write_text(json.dumps([5,1,old]))
+        self.assertEqual(resize_chests(self.path),1)
+        view = Game(Store(self.path)).snapshot(0)['factory']['cells']['28']
+        self.assertEqual((view['count'],view['capacity']),(100,16))
+        self.assertEqual(json.loads(slot.read_text())[2],old)
 
     def test_board_save_cleanup(self):
         from unittest.mock import patch
@@ -921,8 +1114,8 @@ class Tests(unittest.TestCase):
         g = self.g
         g.stock['coins'] = 10000000
         g.build(54, 'F', '.')
-        self.cell(54).update(coal=100, iron=100)
-        for level, capacity in enumerate((250, 500, 1000, 2500, 5000, 10000)):
+        self.cell(54).update(coal=10, iron=10)
+        for level, capacity in enumerate((100, 250, 500, 1000, 2500, 5000, 10000)):
             view = g.snapshot(0)['factory']['cells']['54']
             self.assertEqual(view['next_capacity'], capacity)
             before = g.stock['coins']
@@ -932,9 +1125,9 @@ class Tests(unittest.TestCase):
             self.assertEqual(g.snapshot(0)['factory']['cells']['54']['capacity'], capacity)
             for item in ('coal', 'iron'):
                 g.deliver(g.stock, self.cell(54), item)
-                self.assertEqual(self.cell(54)[item], 101 + level)
+                self.assertEqual(self.cell(54)[item], 11 + level)
         self.assertIsNone(g.snapshot(0)['factory']['cells']['54']['price'])
-        self.assertEqual(Game(Store(self.path)).stock['cells']['54']['level'], 6)
+        self.assertEqual(Game(Store(self.path)).stock['cells']['54']['level'], 7)
 
     def test_mines_and_iron(self):
         self.developed()
@@ -982,18 +1175,19 @@ class Tests(unittest.TestCase):
         g.build(30, 'B', '.')
         g.buy(30, 'B', 0)
         g.buy(30, 'B', 1)
+        g.buy(30,'B',2)
         view = g.snapshot(0)['factory']['cells']['30']
         self.assertEqual((view['capacity'], view['next_capacity']), (500, 1000))
-        self.assertEqual(view['refund'], 135450)
+        self.assertEqual(view['refund'], 135900)
         g.build(30, '.', 'B')
-        self.assertEqual(g.stock['coins'], 184800)
+        self.assertEqual(g.stock['coins'], 184750)
 
     def test_shop_and_upgraded_belt_refunds(self):
         self.developed()
         g = self.g
         g.add_funds(1000000)
-        g.build(29, '$', '.')
-        g.build(29, '.', '$')
+        g.build(30, '$', '.')
+        g.build(30, '.', '$')
         self.assertEqual(g.stock['coins'], 999650)
         g.build(29, 'E', '.')
         g.buy(29, 'E', 0)
@@ -1001,16 +1195,31 @@ class Tests(unittest.TestCase):
         g.build(29, '.', 'E')
         self.assertEqual(g.stock['coins'], 988000)
 
+    def test_first_storage_upgrade_from_overflow(self):
+        self.sim.control(dict(speed=1.6*1.609344, incline=2), 0)
+        self.sim.tick(768000)
+        self.assertEqual(self.g.stock['coins'], 490)
+        with self.assertRaises(ValueError):
+            self.g.buy(28,'B',0)
+        self.sim.tick(769000)
+        self.assertEqual(self.g.stock['coins'], 500)
+        self.g.buy(28,'B',0)
+        self.assertEqual(self.g.stock['coins'], 0)
+        self.assertEqual(self.cell(28)['coal'], 16)
+
     def test_first_purchases_at_one_mph(self):
         self.sim.control(dict(speed=1.609344), 0)
-        for second in range(1, 14001):
+        for second in range(1, 16001):
             self.sim.tick(second*1000)
+            if self.cell(28)['level'] == 0 and self.g.stock['coins'] >= 500:
+                self.assertEqual(second, 1477)
+                self.g.buy(28,'B',0)
             if self.g.stock['tiles'][29] == '.':
                 if self.g.stock['coins'] >= 1500:
-                    self.assertEqual(second, 5593)
+                    self.assertEqual(second, 6711)
                     self.g.build(29, 'E', '.')
             elif self.g.stock['coins'] >= 3500:
-                self.assertEqual(second, 13422)
+                self.assertEqual(second, 14541)
                 self.g.build(30, '$', '.')
                 self.assertEqual(self.cell(30)['earned'], 0)
                 break
@@ -1034,6 +1243,7 @@ class Tests(unittest.TestCase):
         g.stock['coins'] = 200000
         for i,t in [(29,'E'),(30,'S'),(42,'B'),(43,'E'),(44,'B')]:
             g.build(i,t,'.')
+        g.buy(44,'B',0)
         self.power(29,43)
         g.buy(29,'E',0)
         g.buy(16,'C',0)
@@ -1069,7 +1279,7 @@ class Tests(unittest.TestCase):
         self.developed()
         g = self.g
         g.stock['coins'] = 5000000
-        for level in range(6):
+        for level in range(7):
             g.buy(28, 'B', level)
         g.advance(10100 * 1000)
         self.assertEqual(self.cell(28)['coal'], 10000)
@@ -1204,6 +1414,7 @@ class Tests(unittest.TestCase):
             payload = json.dumps(body) if body else ''
             method = 'POST' if body else 'GET'
             reader.feed_data((f'{method} {path} HTTP/1.1\r\nContent-Type: application/json\r\n'
+                              'X-Walk-Day: 21000,60000000\r\n'
                               f'Content-Length: {len(payload)}\r\n\r\n{payload}').encode())
             reader.feed_eof()
             await main.request(reader, writer)
@@ -1219,14 +1430,15 @@ class Tests(unittest.TestCase):
                 await call(path)
             await call('/api/pad', dict(action='enable', pin='123456'), 400)
             self.assertNotIn('treadmill', await call('/api/state'))
+            self.assertEqual(main.game.day, 21000)
             buy = dict(pos=28, tile='B', level=0, price=0)
             await call('/api/upgrade', buy, 400)
             await call('/api/upgrade', dict(id='unknown'), 400)
             await call('/api/cash', dict(units=100000))
             a,b = await asyncio.gather(call('/api/upgrade', buy), call('/api/upgrade', buy))
             self.assertEqual(a['factory'], b['factory'])
-            self.assertEqual(a['factory']['coins'], 50000)
-            self.assertEqual(a['factory']['cells']['28']['capacity'], 250)
+            self.assertEqual(a['factory']['coins'], 99500)
+            self.assertEqual(a['factory']['cells']['28']['capacity'], 100)
             await call('/api/cash', dict(units=100000))
             await call('/api/sim', dict(add=80))
             belt = dict(pos=29, tile='E', previous='.')

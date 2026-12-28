@@ -41,6 +41,31 @@ if [[ $mode == install ]]; then
     echo 'Installing main.py for automatic startup...'
     "${board[@]}" fs cp main.py :main.py
     "${board[@]}" exec 'import settings; print("Local URL: http://%s.local/" % getattr(settings, "HOSTNAME", "mining-game"))'
+    if [[ -f .reset-saves.pending ]]; then
+        echo "Clearing both board save slots for this install only..."
+        result=$("${board[@]}" exec '
+import os
+for slot in ("/factory.save5-0", "/factory.save5-1"):
+    try:
+        os.remove(slot)
+    except OSError as err:
+        if err.args[0] != 2:
+            raise
+if hasattr(os, "sync"):
+    os.sync()
+print("Board saves cleared")
+')
+        echo "$result"
+        [[ $result == *"Board saves cleared"* ]] || exit 1
+        mv .reset-saves.pending .reset-saves.done
+    fi
+    if [[ -f .resize-chests.pending ]]; then
+        echo "Applying one-time chest resize to the current board save..."
+        result=$("${board[@]}" run resize_chests.py)
+        echo "$result"
+        [[ $result == *"Resized 100-slot chests:"* ]] || exit 1
+        mv .resize-chests.pending .resize-chests.done
+    fi
     "${board[@]}" reset
     echo 'Installed. The board will start Walking Factory whenever it powers on.'
 else

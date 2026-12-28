@@ -19,23 +19,24 @@ and press **P** or use the large power button in the inspector.
 Transferring your only slot pauses the previous unit, including its partial
 work. Chests and shops are passive. A lab can receive supplies without power.
 
-This route uses 1 mph, level ground, no upgrades and no manual chest sales.
+This route uses 1 mph, level ground, first-tier storage upgrades and no manual chest sales.
 Stop between steps to rearrange buildings without advancing the simulation.
 Times are cumulative, rounded to the nearest minute.
 
 | Distance | Time | What to do |
 |---:|---:|---|
 | 0 m | 0:00 | Leave the coal mine at E2 powered. |
-| 1,000 m | 0:37 | E3 fills with 100 coal. Overflow pays $0.0001 per coal. |
-| 2,500 m | 1:33 | Place a $0.015 eastbound wooden belt at F3. Keep mining. |
-| 6,000 m | 3:44 | Buy a $0.035 shop at G3. Switch power to F3. |
-| 6,500 m | 4:02 | After 100 sales, move the shop to H3. Select **Lab** ($0.050) and click G3. Choose **Research → Iron mining** and power E2. |
-| 7,500 m | 4:40 | Power F3 to deliver 100 coal to the lab. |
-| 8,000 m | 4:58 | Power G3. Iron mining takes 3,219 research meters. |
-| 11,219 m | 6:58 | Iron at J2 unlocks. Build a chest at J3 and a southbound belt at J4. Move the lab to J5, choose **Power II** and power J2. |
-| 11,719 m | 7:17 | Power J4 to deliver 50 iron ore. |
-| 11,969 m | 7:26 | Power the lab to earn 402 research meters. |
-| 12,371 m | 7:41 | Power II completes. Release the lab slot and power two units at once. |
+| 160 m | 0:06 | E3 fills with 16 coal. Overflow pays $0.0001 per coal. |
+| 660 m | 0:25 | Spend $0.005 to expand E3 to 100 slots. |
+| 3,000 m | 1:52 | Place a $0.015 eastbound wooden belt at F3. Keep mining. |
+| 6,500 m | 4:02 | Buy a $0.035 shop at G3. Switch power to F3. |
+| 7,000 m | 4:21 | After 100 sales, move the shop to H3. Select **Lab** ($0.050) and click G3. Expand the lab to 100 per type. Choose **Research → Iron mining** and power E2. |
+| 8,000 m | 4:58 | Power F3 to deliver 100 coal to the lab. |
+| 8,500 m | 5:17 | Power G3. Iron mining takes 3,219 research meters. |
+| 11,719 m | 7:17 | Iron at J2 unlocks. Build a chest at J3, expand it to 100 slots and place a southbound belt at J4. Move the lab to J5, choose **Power II** and power J2. |
+| 12,219 m | 7:36 | Power J4 to deliver 50 iron ore. |
+| 12,469 m | 7:45 | Power the lab to earn 402 research meters. |
+| 12,871 m | 8:00 | Power II completes. Release the lab slot and power two units at once. |
 
 The teal mine at B5 is copper. Inspect it for the required research.
 **Debug funds**, **Power slots** and **+32.8 ft** can speed up testing.
@@ -59,8 +60,8 @@ warning. Changing the layout or switching power gives you another minute.
 - The debug slot override is temporary. Reducing capacity releases the newest
   assignments first. **Reset to research capacity** restores the earned limit.
 - Research unlocks up to eight simultaneous slots. Each conveyor tier requires
-  its own technology. Chests, forges and labs expand from 100 to 250 without
-  research. Later upgrades require chest or shared forge and lab research.
+  its own technology. Chests start at 16 slots, machines and labs at 10 per input. All expand to 100 for $0.005 without
+  research. Later upgrades require chest or shared machine and lab research.
   Pay for upgrades per building.
 
 ### Supply the lab with one power slot
@@ -85,14 +86,14 @@ available. An amber **!** means more supplies or a free material slot
 is needed. The fill level stays visible when research pauses.
 
 The tile shows two material counts, such as **71 C** and **10 Fe**.
-Each type has its own 100-item buffer. Inspect the lab to see exact stock,
+Each type has its own 10-item starting buffer. Inspect the lab to see exact stock,
 nearby supplies and progress. **Sell material** clears one type at overflow
 prices. Powered belts can deliver even when the lab is off. Full buffers sell
 surplus at 10% of shop value. A third type waits on its belt.
 
 Only edge-adjacent chests supply the powered lab. It draws the selected
 ingredients up to the amount needed or the buffer limit. For example, a
-250-bar project can use 100 bars inside the lab and 150 in nearby chests.
+250-bar project can use 100 bars inside an upgraded lab and 150 in nearby chests.
 As bars are used, the lab draws replacements from the chests. Powered
 belts can refill it too. Research pauses only when a needed ingredient
 runs out or power or walking stops. Moving the lab keeps its progress.
@@ -105,7 +106,12 @@ first item type, even when drained by a belt. Other materials wait.
 can enter immediately and set the new type. Older mixed inventories can
 still be emptied at their respective overflow prices.
 
-Hover over a placed belt and press **R** to turn it clockwise. Use **Rotate** to set the direction for new belts without changing tools. An outward belt draws from the
+**Lifetime overflow** counts automatic sales of excess deliveries across all
+item types for that chest. Manual sales are excluded. Each shop tracks its own
+lifetime items sold and revenue. Moving or upgrading keeps these totals.
+Dismantling and rebuilding starts them at zero.
+
+With **Belt** selected, press **R** over an empty square to rotate the preview. Hover over a placed belt and press **R** to turn it clockwise. Use **Rotate** to set the direction for new belts without changing tools. An outward belt draws from the
 chest immediately behind it. Each belt holds one item, shown in five positions at 20% intervals.
 It stops at the end if the next tile cannot accept that item. Placing a receiver immediately transfers blocked cargo, even while stationary. Belts can
 turn, feed another chest or deliver to a shop. Mines prefer an adjacent
@@ -142,6 +148,13 @@ shop and lab out of the way and use these two routes.
 
 A belt pointing into the side of another forms a visible bend. Its slats
 and cargo follow the turn. Side-by-side parallel belts stay separate.
+
+A chest can share an edge with at most one mine, shop, lab, production
+machine or warehouse in total. Diagonals and other chests do not count.
+Use up to four belts, or three if a building occupies one side. For example,
+use mine → chest → belt → lab. In older layouts, a chest marked **!** keeps
+its inventory and belt connections but pauses direct transfers until moved
+away from the extra building.
 
 Every chest distributes its stock clockwise across available outward belts.
 It remembers the next direction even when empty or after reloading. Blocked
@@ -185,13 +198,24 @@ Only new distance advances production. Incline is capped at 9%.
 
 Full chests automatically sell surplus for 10% of the shop price.
 Coal sells for $0.001 at a shop and iron ore for $0.002. The first
-chest expansion costs $0.50 for 250 slots. Later levels reach 10,000 slots.
+chest expansion costs $0.005 for 100 slots. At 1.6 mph and 2% incline,
+the initial chest fills and sells 50 overflow coal in about 12 minutes 49 seconds.
+The next expansion costs $0.50 for 250 slots. Later levels reach 10,000 slots.
 
 The dashboard shows mph and feet, switching distances above 100 ft to
 miles with three decimal places. The simulator button adds 10 metres
 (about 32.8 ft). The game and API still use metric units internally.
 **This walk**, **Walk time** (HH:MM:SS) and **Steps** show session counters. Each **Lifetime**
-value is the pad's reported total and can reset with the pad.
+value counts activity observed by this factory across walks. Both sets of
+counters resume after reboot. Resetting the entire factory clears all totals.
+
+**Today** includes every walk on the current local calendar day. **Last active**
+shows the most recent earlier day with recorded distance, time or steps.
+Rest days are skipped even when the board stays on. A green arrow marks
+each total that beats that day’s value. The first active day has no comparison. **Lifetime** shows the totals across all walks. After power-up, open
+the game to sync the board to your browser’s local date. Activity before
+the first sync counts toward the day you connect. The board continues
+rolling over at midnight while powered, assuming 24-hour days between syncs.
 The step reading is an unverified interpretation of
 the final three little-endian bytes on URTM024 packets with flag 0x2000.
 The simulator assumes two steps per metre. Steps do not affect production.
@@ -204,8 +228,9 @@ The server owns one factory shared by all tabs. Closing a tab doesn't stop
 the simulator. Use Ctrl+C to stop the server. Use a different save prefix
 for independent playthroughs, for example `python3 main.py --save /tmp/game2`.
 Progress alternates between two numbered save files every 60 seconds when
-dirty and immediately on purchase. Unexpected power loss can cost the latest
-unsaved production. A restart starts a fresh walk.
+dirty and immediately on purchase or **New walk**. Unexpected power loss
+can cost up to a minute of unsaved production and walk stats. Select
+**New walk** before powering down to save lifetime totals and clear the session.
 
 ## Replay and tests
 
@@ -226,8 +251,10 @@ Replay ends after the last row. Restarting replays the walk again.
 Target is MicroPython 1.29 with aioble. The board joins your Wi-Fi as a
 station and hosts HTTP on port 80. Use a trusted LAN. Anyone able to reach
 the device can view stats, reset walk distance and spend game coins.
-Debug funds and inventory reset are enabled by default for anyone with
-dashboard access. Set `DEBUG_TOOLS = False` in settings.py and restart
+On the ESP32, select **Unlock debug** in the footer to show debug funds,
+power slots, inventory reset and flash usage. **Lock debug** or reload the
+page to hide them again. This button only changes visibility in your tab.
+Anyone with dashboard access can still call the debug endpoints. Set `DEBUG_TOOLS = False` in settings.py and restart
 to disable both the buttons and the debug endpoints on the board.
 The treadmill panel is independent of game debug tools. By default anyone with dashboard
 access can enable physical treadmill controls without a PIN. HTTP is unencrypted, so keep this on a trusted
@@ -343,7 +370,7 @@ The app does not write BLE recordings or logs to the board.
   It also defines recipes, research requirements and the warehouse goal.
 - power.py groups connected belts and reconciles assignments after edits.
 - factory.py contains RULES, the flag decoder, session logic and save format.
-  Missing fields retain their previous values. A decreasing counter starts
+  Missing fields retain their previous values. A decreasing distance during a connection starts
   a new walk. The first distance after connecting earns nothing.
 - inputs.py feeds packets from the simulator, recording or BLE.
 - main.py serves assets and JSON. Inspect GET /api/state for raw distance,

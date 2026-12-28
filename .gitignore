@@ -1,3 +1,8 @@
 settings.py
 factory.save*
 __pycache__/
+.resize-chests.pending
+.resize-chests.done
+
+.reset-saves.pending
+.reset-saves.done

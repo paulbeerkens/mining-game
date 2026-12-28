@@ -56,6 +56,6 @@ def gate(tile, cell):
     level = cell.get('level', 0)
     if tile in DIRECTIONS and level < len(econ.BELT_UPGRADES):
         return 'belt'+str(level)
-    if tile in ('B','F','R') and 0 < level < len(econ.CHEST_UPGRADES):
-        return ('chest' if tile == 'B' else 'forge')+str(level)
+    if tile in 'BFRTA' and 0 < level < len(econ.CHEST_UPGRADES):
+        return ('chest' if tile == 'B' else 'forge')+str(level-1)
     return ''

@@ -6,9 +6,9 @@
 <section class="panel">
 <div class="metrics">
 <div>Speed<b><span id="speed">–</span> <small>mph</small></b></div>
-<div>This walk<b><span id="distance">–</span> <small id="distanceUnit">ft</small></b><small id="padDistance"></small></div>
-<div title="Elapsed time reported by the treadmill (hours, minutes, seconds)">Walk time<b id="walkTime">–</b><small id="padTime"></small></div>
-<div title="Experimental interpretation of the final three packet bytes">Steps<b id="steps">–</b><small id="padSteps"></small></div>
+<div>This walk<b><span id="distance">–</span> <small id="distanceUnit">ft</small></b></div>
+<div>Walk time<b id="walkTime">–</b></div>
+<div>Steps<b id="steps">–</b></div>
 <div>Incline<b><span id="grade">–</span> <small>% <span id="boost"></span></small></b></div>
 <div>Balance <button id="prices" aria-expanded="false" aria-controls="priceList">Prices</button><b><span id="coins">0</span></b></div>
 </div>
@@ -50,7 +50,7 @@
 <aside class="tools" aria-label="Factory tools">
 <button id="inspect" class="active">Inspect</button>
 <button id="move" title="Move a building for free (M)" aria-keyshortcuts="M">Move <kbd>M</kbd></button>
-<button id="rotate" title="Change direction for new belts. Press R over an existing belt to rotate it.">↻ Rotate <kbd>R</kbd></button>
+<button id="rotate" title="Change direction for new belts. Press R to rotate the preview or an existing belt.">↻ Rotate <kbd>R</kbd></button>
 <button id="remove" title="Select Dismantle (D)" aria-keyshortcuts="D">Dismantle <kbd>D</kbd></button>
 <button id="belt">Belt →</button>
 <button id="chest">Chest</button>
@@ -74,6 +74,16 @@
 </div>
 </div>
 </section>
+<section class="panel walkStats" aria-labelledby="walkHeading">
+<h2 id="walkHeading">Walking stats</h2>
+<table class="history" aria-label="Walking statistics">
+<thead><tr><th scope="col">Stat</th><th scope="col">Today</th><th scope="col">Last active</th><th scope="col">Lifetime</th></tr></thead>
+<tbody>
+<tr><th scope="row">Distance</th><td><span id="todayDistance">–</span></td><td><span id="previousDistance">–</span></td><td><span id="padDistance">–</span></td></tr>
+<tr title="Elapsed time reported by the treadmill (hours, minutes, seconds)"><th scope="row">Time</th><td><span id="todayTime">–</span></td><td><span id="previousTime">–</span></td><td><span id="padTime">–</span></td></tr>
+<tr title="Experimental interpretation of the final three packet bytes"><th scope="row">Steps</th><td><span id="todaySteps">–</span></td><td><span id="previousSteps">–</span></td><td><span id="padSteps">–</span></td></tr>
+</tbody></table>
+</section>
 <div class="row"><b id="status">Connecting…</b><span id="signal"></span><span id="wifi" hidden></span><button id="walk">New walk</button></div>
 <section class="panel controls" hidden>
 <h2>Pad simulator</h2>
@@ -92,6 +102,8 @@
 <button id="checkSpace">Check flash usage</button>
 <div id="breakdown" role="status"></div>
 </div>
-<footer><span id="stats"></span></footer>
+<footer><span id="stats"></span>
+<button id="toggleDebug" hidden aria-expanded="false" aria-controls="debug storage">Unlock debug</button>
+</footer>
 </main>
 <script src="/game.js"></script></html>

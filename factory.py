@@ -63,6 +63,37 @@ def neighbor(index, direction):
     return -1
 
 
+MAJOR = 'CIUX$FRTA'
+
+
+def chest_conflict(tiles, pos):
+    found = False
+    for d in range(4):
+        i = neighbor(pos, d)
+        if i >= 0 and tiles[i] in MAJOR:
+            if found:
+                return True
+            found = True
+    return False
+
+
+def check_chest_placement(tiles, pos):
+    # Check only affected chests so older layouts can be repaired in place.
+    if tiles[pos] == 'B':
+        conflict = chest_conflict(tiles, pos)
+    elif tiles[pos] in MAJOR:
+        conflict = False
+        for d in range(4):
+            i = neighbor(pos, d)
+            if i >= 0 and tiles[i] == 'B' and chest_conflict(tiles, i):
+                conflict = True
+                break
+    else:
+        return
+    if conflict:
+        raise ValueError('Only one major building per chest. Use a belt between them.')
+
+
 def building(tile):
     if tile in RESOURCES:
         return dict(level=0, progress=0, depth=0, locked=int(tile != 'C'))
@@ -77,7 +108,7 @@ def building(tile):
     if tile == 'R':
         sales.update(level=0, project='', progress=0)
     if tile == 'B':
-        sales.update(level=0, coal=0, iron=0)
+        sales.update(level=0, coal=0, iron=0, overflow_earned=0)
     return sales
 
 
@@ -86,7 +117,7 @@ def initial():
     tiles[28] = 'B'
     for index, tile in FIXED.items():
         tiles[index] = tile
-    state = dict(coins=0, half_unit=0, tiles=''.join(tiles),
+    state = dict(storage_base=10, coins=0, half_unit=0, tiles=''.join(tiles),
                 cells={str(i): building(t) for i, t in enumerate(tiles) if t != '.'})
     for key, cell in state['cells'].items():
         cell['uid'] = int(key)+1
@@ -124,7 +155,7 @@ def lab_chests(stock, pos):
     adjacent = []
     for d in range(4):
         index = neighbor(pos, d)
-        if index >= 0 and stock['tiles'][index] == 'B':
+        if index >= 0 and stock['tiles'][index] == 'B' and not chest_conflict(stock['tiles'], index):
             adjacent.append(stock['cells'][str(index)])
     return adjacent
 
@@ -181,9 +212,9 @@ def cost(tile):
 def upgrades(tile):
     if tile == 'B':
         return econ.CHEST_UPGRADES
-    if tile in ('F', 'R'):
+    if tile == 'R' or tile in econ.MACHINES:
         return econ.FORGE_UPGRADES
-    if tile in '$TAX':
+    if tile in '$X':
         return ()
     return econ.BELT_UPGRADES if tile in DIRECTIONS else econ.MINE_UPGRADES
 
@@ -202,6 +233,9 @@ def refund(tile, cell):
 
 
 def validate(s):
+    walk = s.get('walk', {})
+    if type(walk) != dict or any(type(n) != int or n < 0 for n in walk.values()):
+        raise ValueError('Bad walk counters')
     if s.get('half_unit', 0) not in (0, 1):
         raise ValueError('Bad fractional balance')
     tiles, cells = s['tiles'], s['cells']
@@ -240,7 +274,11 @@ def validate(s):
             count, _ = chest_totals(cell)
             if material != 'mixed' and count != cell.get(material, 0):
                 raise ValueError('Mixed inventory')
-            if cell['level'] >= len(econ.CHEST_CAPACITIES) or count > capacity(cell):
+            # A downsized chest may retain its old contents but cannot take more.
+            retained = cell.get('legacy_count', 0)
+            if type(retained) != int or not 0 <= retained <= 100:
+                raise ValueError('Bad retained chest stock')
+            if cell['level'] >= len(econ.CHEST_CAPACITIES) or count > max(capacity(cell), retained):
                 raise ValueError('Bad chest')
         elif tile == 'R':
             if cell['level'] >= len(econ.FORGE_CAPACITIES):
@@ -299,6 +337,12 @@ class Store:
         if 'R' in tiles:
             # Existing version 5 labs have inventory but no storage level.
             state['cells'][str(tiles.index('R'))].setdefault('level', 0)
+        # Version 5 saves before the 10-slot tier started at 100.
+        if 'storage_base' not in state:
+            for pos, cell in state['cells'].items():
+                if state['tiles'][int(pos)] in 'BFRTA':
+                    cell['level'] += 1
+            state['storage_base'] = 10
         validate(state)
         return gen, state
 
@@ -347,7 +391,7 @@ class Game:
         self.stock['power'] = self.stock['power'][:power.capacity(self.stock)]
         self.units = power.networks(self.stock, neighbor)
         self.dirty = False
-        self.new_walk()
+        self.day = self.midnight = None
         self.signal = self.seen = None
         self.link('scanning')
 
@@ -360,7 +404,64 @@ class Game:
 
     def new_walk(self):
         self.idle_since = None
-        self.session = self.session_steps = self.session_seconds = 0
+        walk = self.stock.get('walk', {})
+        for key in ('session_distance_m', 'session_steps', 'session_elapsed_s'):
+            if walk.get(key):
+                walk[key] = 0
+                self.dirty = True
+
+    @property
+    def session(self):
+        return self.stock.get('walk', {}).get('session_distance_m', 0)
+
+    @property
+    def session_steps(self):
+        return self.stock.get('walk', {}).get('session_steps', 0)
+
+    def sync_day(self, day, midnight):
+        # A browser supplies the local calendar after boot. Keep pre-sync
+        # activity separate until we know which day it belongs to.
+        if self.day is not None and day < self.day:
+            return
+        self.midnight = midnight
+        if day == self.day:
+            return
+        walk = self.stock.setdefault('walk', {})
+        self.day = day
+        previous = walk.get('day')
+        if previous == day and not any(k.startswith('pending_') for k in walk):
+            return
+        keys = ('distance_m', 'elapsed_s', 'steps')
+        if previous != day:
+            # Only a day with credited activity replaces the comparison.
+            # Shift all three totals together, including any zero values.
+            if previous is not None and any(walk.get('today_' + k, 0) for k in keys):
+                walk['previous_day'] = previous
+                for key in keys:
+                    walk['previous_' + key] = walk.get('today_' + key, 0)
+            for key in keys:
+                walk['today_' + key] = 0
+        for key in keys:
+            walk['today_' + key] = walk.get('today_' + key, 0) + walk.pop('pending_' + key, 0)
+        walk['day'] = day
+        self.dirty = True
+
+    def check_midnight(self, now):
+        if self.midnight is not None and now >= self.midnight:
+            days = 1 + (now - self.midnight) // 86400000
+            self.sync_day(self.day + days, self.midnight + days * 86400000)
+
+    def credit_walk(self, key, delta):
+        # Persist deltas only. Raw pad baselines belong to the current link.
+        walk = self.stock.setdefault('walk', {})
+        for prefix in ('session_', 'lifetime_'):
+            field = prefix + key
+            if delta > 0 or field not in walk:
+                walk[field] = walk.get(field, 0) + max(0, delta)
+        if delta > 0:
+            field = ('pending_' if self.day is None else 'today_') + key
+            walk[field] = walk.get(field, 0) + delta
+            self.dirty = True
 
     def boost(self):
         return max(0, min(90, round(self.fields.get('incline', 0) * 10)))
@@ -405,6 +506,7 @@ class Game:
             raise ValueError('Dismantle this building first')
         updated = self.edit()
         updated['tiles'] = tiles[:pos] + tile + tiles[pos+1:]
+        check_chest_placement(updated['tiles'], pos)
         if tile == '.':
             removed = updated['cells'].pop(str(pos))
             updated['coins'] += refund(previous, removed)
@@ -443,6 +545,7 @@ class Game:
         layout = list(tiles)
         layout[pos], layout[dest] = '.', tile
         updated['tiles'] = ''.join(layout)
+        check_chest_placement(updated['tiles'], dest)
         cells = updated['cells']
         moved = cells.pop(str(pos))
         if tile in DIRECTIONS:
@@ -468,6 +571,7 @@ class Game:
             raise ValueError('No upgrade available')
         updated['coins'] -= price
         cell['level'] += 1
+        cell.pop('legacy_count', None)
         updated['cells'][str(pos)] = cell
         self.commit(updated)
 
@@ -515,6 +619,7 @@ class Game:
     def reset_inventory(self):
         self.store.clear()
         self.stock = initial()
+        self.day = self.midnight = None
         self.units = power.networks(self.stock, neighbor)
         self.override = None
         self.dirty = False
@@ -610,7 +715,7 @@ class Game:
             dest = neighbor(pos, d)
             if dest < 0:
                 continue
-            if tiles[dest] == 'B':
+            if tiles[dest] == 'B' and not chest_conflict(tiles, dest):
                 return self.stock['cells'][str(dest)]
             if tiles[dest] == DIRECTIONS[d] and belt is None and self.powered(self.stock, dest):
                 belt = self.stock['cells'][str(dest)]
@@ -644,6 +749,7 @@ class Game:
                 dest[resource] = dest.get(resource, 0) + 1
                 return True
             price = econ.overflow_price(resource)
+            dest['overflow_earned'] += price
         dest['sold'] += 1
         dest['earned'] += price
         stock['coins'] += price
@@ -679,7 +785,7 @@ class Game:
                 j = neighbor(i, d)
                 if j < 0:
                     continue
-                if tiles[j] == 'B':
+                if tiles[j] == 'B' and not chest_conflict(tiles, j):
                     chests.append(cells[str(j)])
                 elif tiles[j] == DIRECTIONS[d] and self.powered(stock, j, units):
                     belts.append(cells[str(j)])
@@ -814,6 +920,7 @@ class Game:
         return progressed
 
     def receive(self, packet, now):
+        self.check_midnight(now)
         data = decode(packet)
         for key in ('speed_kmh', 'incline'):
             if key in data:
@@ -829,23 +936,21 @@ class Game:
             if self.base is not None:
                 delta = distance - self.base
             self.base = distance
+            self.credit_walk('distance_m', delta)
             if delta < 0:
                 self.new_walk()
                 self.step_base = self.time_base = None
         if 'elapsed_s' in data:
             seconds = data['elapsed_s']
-            if self.time_base is not None:
-                self.session_seconds += max(0, seconds - self.time_base)
+            self.credit_walk('elapsed_s', seconds - self.time_base if self.time_base is not None else 0)
             self.time_base = seconds
         # The counter changes even while the reported distance stays flat.
         if 'steps' in data:
             steps = data['steps']
-            if self.step_base is not None:
-                self.session_steps += max(0, steps - self.step_base)
+            self.credit_walk('steps', steps - self.step_base if self.step_base is not None else 0)
             self.step_base = steps
         if delta <= 0:
             return
-        self.session += delta
         if self.advance(delta * (100 + self.boost())):
             self.idle_since = None
         elif walking and self.idle_since is None:
@@ -858,15 +963,18 @@ class Game:
             self.dirty = False
 
     def snapshot(self, now):
+        self.check_midnight(now)
         stale = self.last is None or now - self.last >= RULES['stale_ms']
         pad = self.fields.copy()
+        pad.update(self.stock.get('walk', {}))
         pad.update(status=self.status, stale=stale, session_distance_m=self.session,
-                   session_elapsed_s=self.session_seconds if self.time_base is not None else None,
-                   session_steps=self.session_steps if self.step_base is not None else None,
                    rssi=self.signal, signal_age_s=None if self.seen is None else (now-self.seen)//1000)
         if stale:
             pad['speed_kmh'] = 0
+        pad.setdefault('session_elapsed_s', None)
+        pad.setdefault('session_steps', None)
         stock = self.stock.copy()
+        stock.pop('walk', None)
         stock['stalled'] = (not stale and self.status == 'connected' and
                             pad.get('speed_kmh', 0) > 0 and self.idle_since is not None and
                             now - self.idle_since >= RULES['stall_ms'])
@@ -884,6 +992,8 @@ class Game:
             if tile not in 'CIUX':
                 cell['refund'] = refund(tile, cell)
             if tile == 'B':
+                if chest_conflict(stock['tiles'], int(key)):
+                    cell['conflict'] = True
                 cell['capacity'] = capacity(cell)
                 cell['material'] = chest_material(cell)
                 cell['count'], cell['payout'] = chest_totals(cell)
