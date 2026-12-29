@@ -762,6 +762,12 @@ $('toggleDebug').onclick=()=>{
   debugUnlocked=!debugUnlocked
   debugPanel(state)
 }
+let lastUpdate
+setInterval(()=>{
+  if(lastUpdate==null)return
+  const age=performance.now()-lastUpdate
+  $('updateAge').textContent=age>=1500?' · No dashboard update for '+Math.floor(age/1000)+' s':''
+},500)
 function render(data){
   const {pad:p,factory:f,system:h}=data
   if(moving&&f.tiles[moving.pos]!==moving.tile){
@@ -814,11 +820,24 @@ function render(data){
   show('wifi','Wi-Fi · '+(h.wifi==null?'No sample':h.wifi+' dBm · '+h.wifi_age_s+'s ago'))
   debugPanel(data)
   const hardware=h.heap==null?[]:[
+    h.cpu_percent!=null?'CPU '+h.cpu_percent+'%':
+      h.loop_busy!=null?'Event loop busy ~'+h.loop_busy+'%':'CPU unavailable',
     h.mhz+' MHz',
+    'Peak loop delay '+(h.loop_lag_ms==null?'–':h.loop_lag_ms+' ms'),
     'Chip '+(h.chip_c==null?'–':Math.round(h.chip_c)+' °C'),
     'heap '+Math.floor(h.heap/1024)+' KiB free',
     'flash '+Math.floor(h.flash/1024)+' KiB free'
   ]
+  const now=performance.now()
+  const age=ms=>ms==null?'–':ms+' ms'
+  show('timing',[
+    p.use_pad_time?'Production from speed × pad time':'Production from simulator distance',
+    'Last pad packet '+age(p.packet_age_ms)+' ago',
+    'Last distance change '+(p.distance_delta_m==null?'–':'+'+p.distance_delta_m+' m, '+age(p.distance_age_ms)+' ago'),
+    'Screen update interval '+age(lastUpdate==null?null:Math.round(now-lastUpdate))
+  ].join(' · '))
+  $('updateAge').textContent=''
+  lastUpdate=now
   show('stats',[...hardware,'Up '+h.uptime+'s'].join(' · '))
   document.querySelector('.controls').hidden=!data.controls
   if(data.controls){
@@ -1176,10 +1195,12 @@ $('research').onclick=()=>{if(state)openResearch()}
 $('slots').onchange=()=>api('slots',{count:Number($('slots').value)})
 $('resetSlots').onclick=()=>api('slots',{count:null})
 async function poll(){
+  const start=performance.now()
   try{
     if(!catalog)catalog=await (await fetch('/api/catalog')).json()
     await api()
   }catch(err){$('status').textContent='Waiting for factory server'}
-  setTimeout(poll,500)
+  // Include request time in the interval. Keep requests serialized.
+  setTimeout(poll,Math.max(100,500-(performance.now()-start)))
 }
 poll()

@@ -1359,6 +1359,80 @@ class Tests(unittest.TestCase):
         g.empty_chest(28, 1)
         self.assertEqual(g.stock['coins'] - before, 1500)
 
+    def test_timed_work_with_coarse_distance(self):
+        import struct
+        g = Game(Store(self.path), use_pad_time=True)
+        g.link('connected')
+        def reading(t, meters, now, speed=289):
+            packet = struct.pack('<HH', 0x40c, speed) + meters.to_bytes(3, 'little')
+            g.receive(packet + struct.pack('<hhH', 20, 0, t), now)
+        def work():
+            mine = g.stock['cells']['16']
+            return mine['depth'] * 1000 + mine['progress']
+        for t in range(41):
+            reading(t, 16*(t//20), t*1000)
+            self.assertEqual(work(), 289*t*120//360)
+            reading(t, 16*(t//20), t*1000+400)
+            self.assertEqual(work(), 289*t*120//360)
+        self.assertEqual(g.session, 32)
+        before = work()
+        reading(41, 32, 41000, 0)
+        reading(42, 32, 42000)
+        reading(50, 48, 50000)
+        g.link('disconnected')
+        g.link('connected')
+        reading(51, 48, 51000)
+        reading(0, 0, 52000)
+        self.assertEqual(work(), before)
+        reading(1, 0, 53000)
+        self.assertEqual(work(), before + 96)
+
+    def test_mine_readings_at_two_percent_incline(self):
+        self.sim.control(dict(speed=2.89, incline=2), 0)
+        for meters in range(1, 10):
+            now = meters * 1250
+            self.sim.tick(now)
+            self.sim.tick(now + 100)
+            snapshot = self.g.snapshot(now + 150)
+            mine = snapshot['factory']['cells']['16']
+            self.assertEqual((mine['depth'], mine['progress']), divmod(120*meters, 1000))
+            pad = snapshot['pad']
+            self.assertEqual(pad['packet_age_ms'], 50)
+            self.assertEqual(pad['distance_delta_m'], 1)
+            self.assertEqual(pad['distance_age_ms'], 150)
+        self.sim.control(dict(add=4), now + 200)
+        self.assertEqual(self.g.snapshot(now + 200)['pad']['distance_delta_m'], 4)
+        self.g.link('disconnected')
+        self.assertIsNone(self.g.snapshot(now + 300)['pad']['distance_age_ms'])
+
+    def test_loop_busy_fallback(self):
+        from unittest.mock import Mock, patch
+        queue = Mock()
+        wait = queue.wait_io_event
+        wait.return_value = 7
+        with patch.object(main, 'clock', side_effect=[0, 20, 100, 110, 180]):
+            meter = main.LoopMeter(queue)
+            self.assertEqual(queue.wait_io_event(0), 7)
+            queue.wait_io_event(100)
+            queue.wait_io_event(80)
+            self.assertEqual(meter.sample(200), 25)
+            self.assertEqual(meter.sample(400), 100)
+            self.assertEqual(wait.call_count, 3)
+
+    def test_cpu_sampling(self):
+        from unittest.mock import patch
+
+        def sample(idle, game):
+            return None, [(1, 'IDLE0', 0, 0, idle), (2, 'mp_task', 0, 1, game)]
+
+        readings = [sample(0xfffffff0, 100), sample(59, 125), sample(59, 225),
+                    sample(59, 225), sample(None, None), OSError()]
+        with patch.object(main, 'cpu_previous', None), patch.object(main, 'cpu_percent', None), \
+             patch.object(main, 'idf_task_info', side_effect=readings):
+            for expected in (None, 25, 100, None, None, None):
+                main.sample_cpu()
+                self.assertEqual(main.cpu_percent, expected)
+
     def test_board_temperature(self):
         from unittest.mock import Mock, patch
         sensor = Mock(side_effect=[43, OSError('sensor unavailable'), 0])

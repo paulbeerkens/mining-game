@@ -16,10 +16,15 @@ ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/style.css': ('style.css', 'text/css')}
 
 
+idf_task_info = None
 mcu_temperature = None
 if BOARD:
     try:
         from esp32 import mcu_temperature
+    except ImportError:
+        pass
+    try:
+        from esp32 import idf_task_info
     except ImportError:
         pass
     import machine
@@ -42,6 +47,69 @@ else:
 
 wifi_rssi = wifi_seen = chip_c = None
 flash_at_start = None
+
+
+cpu_previous = cpu_percent = loop_lag_ms = None
+
+
+loop_meter = loop_busy = None
+
+
+class LoopMeter:
+    """Estimate time outside MicroPython asyncio's blocking I/O waits."""
+    def __init__(self, queue):
+        self.wait = queue.wait_io_event
+        self.start = clock()
+        self.waited = 0
+        queue.wait_io_event = self.measure
+
+    def measure(self, timeout):
+        if timeout == 0:
+            return self.wait(timeout)
+        start = clock()
+        try:
+            return self.wait(timeout)
+        finally:
+            self.waited += clock() - start
+
+    def sample(self, now):
+        elapsed = now - self.start
+        busy = max(0, elapsed - self.waited)
+        self.start, self.waited = now, 0
+        return (100 * busy + elapsed // 2) // elapsed if elapsed else None
+
+
+def sample_cpu():
+    # Single-core C5. Use per-task deltas because the total counter may
+    # truncate on some builds. Missing runtime stats are not zero load.
+    global cpu_previous, cpu_percent
+    cpu_percent = None
+    if idf_task_info is None:
+        return
+    try:
+        _, tasks = idf_task_info()
+        current = {}
+        busy = total = 0
+        idle_seen = False
+        for task in tasks:
+            key = (task[0], task[1])
+            ticks = task[4]
+            if ticks is None:
+                cpu_previous = None
+                return
+            current[key] = ticks
+            if cpu_previous and key in cpu_previous:
+                delta = (ticks - cpu_previous[key]) & 0xffffffff
+                total += delta
+                if task[1] in ('IDLE', 'IDLE0'):
+                    idle_seen = True
+                else:
+                    busy += delta
+        cpu_previous = current
+        if idle_seen and total:
+            cpu_percent = (100 * busy + total // 2) // total
+    except (OSError, RuntimeError, MemoryError, TypeError, IndexError, ValueError):
+        cpu_previous = None
 
 
 def sample_wifi(wlan, now):
@@ -101,7 +169,8 @@ def stats():
     info = dict(uptime=clock()//1000)
     if BOARD:
         free, total = flash_space()
-        info.update(chip_c=chip_c, heap=gc.mem_free(), flash=free, flash_total=total,
+        info.update(cpu_percent=cpu_percent, loop_busy=loop_busy, loop_lag_ms=loop_lag_ms,
+                    chip_c=chip_c, heap=gc.mem_free(), flash=free, flash_total=total,
                     flash_at_start=flash_at_start, mhz=machine.freq()//1000000,
                     wifi=wifi_rssi, wifi_age_s=None if wifi_seen is None else (clock()-wifi_seen)//1000)
     return info
@@ -235,6 +304,7 @@ async def client(reader, writer):
 
 
 async def main():
+    global loop_lag_ms, loop_meter, loop_busy
     global game, sim, mode, revision, wlan, hardware_debug, flash_at_start, pad_control
     sim = None
     revision = 0
@@ -263,7 +333,7 @@ async def main():
             p.error('rate must be positive')
         host, port, prefix = '127.0.0.1', args.port, args.save
         mode = 'Replay' if args.replay else 'Simulator'
-    game = Game(Store(prefix))
+    game = Game(Store(prefix), use_pad_time=mode != 'Simulator')
     server = await asyncio.start_server(client, host, port)
     if BOARD:
         from pad_control import PadControl
@@ -282,16 +352,31 @@ async def main():
     last_save = clock()
     address = None
     next_wifi_sample = 0
+    previous_tick = last_save
+    peak_lag = 0
     try:
         while True:
             now = clock()
             if sim:
                 sim.tick(now)
             if BOARD:
+                peak_lag = max(peak_lag, now - previous_tick - 200)
+                previous_tick = now
                 ip = wlan.ifconfig()[0] if wlan.isconnected() else None
                 if ip and (ip != address or now >= next_wifi_sample):
                     sample_wifi(wlan, now)
                     sample_temperature()
+                    sample_cpu()
+                    if loop_meter is not None:
+                        loop_busy = loop_meter.sample(now)
+                    elif cpu_percent is None and cpu_previous is None:
+                        # Optional fallback. Private queue hooks vary by firmware.
+                        try:
+                            from asyncio import core
+                            loop_meter = LoopMeter(core._io_queue)
+                        except (ImportError, AttributeError, TypeError):
+                            pass
+                    loop_lag_ms, peak_lag = peak_lag, 0
                     next_wifi_sample = now + 5000
                 if ip != address:
                     address = ip

@@ -91,7 +91,8 @@
 <label>Incline <output id="iv"></output><input type="range" id="i" min="0" max="9" step=".5"></label>
 <div class="actions"><button id="stop">Stop</button><button id="step">+32.8 ft</button><button id="link">Disconnect</button></div>
 </section>
-<section id="debug" class="panel actions funds" hidden><b>Debug funds</b>
+<section id="debug" class="panel actions funds" hidden>
+<b>Debug funds</b>
 <button id="cash100">+$0.001</button><button id="cash1000">+$0.01</button>
 <button id="cash100000">+$1</button><button id="cash1000000">+$10</button>
 <label>Power slots <input id="slots" type="number" min="1" step="1"></label>
@@ -102,7 +103,8 @@
 <button id="checkSpace">Check flash usage</button>
 <div id="breakdown" role="status"></div>
 </div>
-<footer><span id="stats"></span>
+<footer><div><span id="stats"></span>
+<div><span id="timing"></span> <span id="updateAge"></span></div></div>
 <button id="toggleDebug" hidden aria-expanded="false" aria-controls="debug storage">Unlock debug</button>
 </footer>
 </main>

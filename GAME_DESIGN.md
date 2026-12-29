@@ -10,7 +10,8 @@ iron ore for $0.002 and iron bars for $0.005. Overflow pays 10% of shop
 value. Prices are integer units of $0.00001. Dismantling refunds 90% of
 building and upgrade purchases.
 
-Only new walking distance advances work. Multiply it by 1 + 0.1 × incline
+On the pad, calculate work from measured speed and elapsed pad seconds.
+The simulator uses simulated distance. Multiply work by 1 + 0.1 × incline
 percentage, clamped to 0–9% incline. Retain partial progress across walks.
 Display actual speed and distance. A starting mine needs 10 production
 metres per item. A wooden belt holds one item and needs 5 metres per tile.
@@ -100,7 +101,8 @@ The finished setup uses the C5, walking pad, and a phone or desktop browser on t
 ### Input and session handling
 
 - A reading can contain speed, total distance, incline, or elapsed time. Decode fields from each packet's flags. Missing fields mean “no update.” A speed-only packet must preserve the previous distance baseline.
-- On first connection or reconnection, use the first distance reading as the baseline. Then credit positive differences exactly once. A repeated distance produces zero credit. A decrease starts a new baseline. This first-version policy skips any unobserved movement during a disconnect.
+- Use distance readings for walking statistics. Count positive changes once and reset the baseline on reconnect or a counter decrease.
+- For production, establish a baseline on the first moving sample. Each new pad second earns work at the measured speed. Skip stopped, duplicate and stale intervals. A distance jump never adds production.
 - Distinguish a connected pad reporting zero speed from a lost connection. When data goes stale, stop animating the belt and show “Waiting for pad data.” Resume from real readings. Treat a stale timeout as configurable.
 - The observed pad advertises as `URTM024`. Verify the FTMS service and characteristic after connecting. Reuse the existing Bluetooth test where appropriate. Production code should recover after a disconnect without requiring a browser refresh.
 - A captured walking packet is `9C25 6000 8000 0000 0000 0000 0000 000E 0000 0000 00EE 01C2 0100`. Expected fields include 0.96 km/h, 128 m, 0.0% incline, and 494 seconds elapsed. Preserve unfamiliar trailing bytes in debug output. The original capture does not establish their meaning.

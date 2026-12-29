@@ -384,7 +384,8 @@ class Store:
 
 
 class Game:
-    def __init__(self, store):
+    def __init__(self, store, use_pad_time=False):
+        self.use_pad_time = use_pad_time
         self.store = store
         self.stock = store.load()
         self.override = None
@@ -399,10 +400,16 @@ class Game:
         self.status = status
         self.idle_since = None
         self.last = self.base = self.step_base = self.time_base = None
+        self.production_sample = None
+        self.production_remainder = 0
+        self.distance_changed = self.distance_delta = None
         self.fields = {}
         self.field_times = {}
 
     def new_walk(self):
+        self.production_sample = None
+        self.production_remainder = 0
+        self.distance_changed = self.distance_delta = None
         self.idle_since = None
         walk = self.stock.get('walk', {})
         for key in ('session_distance_m', 'session_steps', 'session_elapsed_s'):
@@ -919,6 +926,29 @@ class Game:
                 boundary = refill_lab(lab, chests, project['inputs'], target)
         return progressed
 
+    def timed_work(self, data, now):
+        # Only integrate adjacent fresh measurements from the treadmill.
+        # A repeated timestamp never earns work, even if distance jumps.
+        seconds = data.get('elapsed_s')
+        speed = data.get('speed_kmh')
+        if self.status != 'connected' or speed == 0:
+            self.production_sample = None
+            return 0
+        if seconds is None or speed is None:
+            return 0
+        previous = self.production_sample
+        self.production_sample = (seconds, now)
+        if previous is None or now - previous[1] >= RULES['stale_ms']:
+            return 0
+        dt = seconds - previous[0]
+        if dt <= 0 or dt * 1000 >= RULES['stale_ms']:
+            return 0
+        # Hundredths of km/h × seconds / 3.6 gives cm. Carry fractional
+        # boosted cm so rounding cannot accumulate over a long walk.
+        work = round(speed * 100) * dt * (100 + self.boost())
+        cm, self.production_remainder = divmod(work + self.production_remainder, 360)
+        return cm
+
     def receive(self, packet, now):
         self.check_midnight(now)
         data = decode(packet)
@@ -949,9 +979,12 @@ class Game:
             steps = data['steps']
             self.credit_walk('steps', steps - self.step_base if self.step_base is not None else 0)
             self.step_base = steps
-        if delta <= 0:
+        if delta > 0:
+            self.distance_changed, self.distance_delta = now, delta
+        work = self.timed_work(data, now) if self.use_pad_time else delta * (100 + self.boost())
+        if work <= 0:
             return
-        if self.advance(delta * (100 + self.boost())):
+        if self.advance(work):
             self.idle_since = None
         elif walking and self.idle_since is None:
             self.idle_since = now
@@ -968,6 +1001,10 @@ class Game:
         pad = self.fields.copy()
         pad.update(self.stock.get('walk', {}))
         pad.update(status=self.status, stale=stale, session_distance_m=self.session,
+                   use_pad_time=self.use_pad_time,
+                   packet_age_ms=None if self.last is None else now-self.last,
+                   distance_delta_m=self.distance_delta,
+                   distance_age_ms=None if self.distance_changed is None else now-self.distance_changed,
                    rssi=self.signal, signal_age_s=None if self.seen is None else (now-self.seen)//1000)
         if stale:
             pad['speed_kmh'] = 0

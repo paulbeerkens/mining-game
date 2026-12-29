@@ -194,7 +194,12 @@ the current pace. Blocked belts still show this capacity. Actual deliveries depe
 Multiply walking speed in metres per minute by (1 + incline × 0.1) and
 the level multiplier, then divide by the base distance per item. At
 3.6 km/h and 1% incline a wooden belt can move 13.2 items per minute.
-Only new distance advances production. Incline is capped at 9%.
+The physical pad and packet replay drive production from measured speed
+and changes in pad elapsed seconds. Incline is capped at 9%. The first
+moving sample establishes a baseline. Repeated timestamps, stops, and
+gaps of five seconds or longer earn no work. The pad's distance counter
+feeds walking statistics only. The desktop simulator uses simulated
+distance so its manual +10 m control also advances production.
 
 Full chests automatically sell surplus for 10% of the shop price.
 Coal sells for $0.001 at a shop and iron ore for $0.002. The first
@@ -351,9 +356,25 @@ of km/h, capped at 6.43 km/h. Confirmation still checks the original
 mph target. The maximum may fall short of 4.0 mph. The dashboard distinguishes partial
 changes from unchanged speed at timeout. Commands are never retried automatically.
 
-The board footer shows the internal chip temperature in °C. The game
-samples it every five seconds while connected to Wi-Fi. A dash means
-the firmware has no reading. The Linux simulator omits board readings.
+The board footer updates every five seconds while connected to Wi-Fi.
+CPU shows the percentage of measured task time spent outside the idle
+task on the C5. It needs two samples and stays unavailable on firmware
+without FreeRTOS runtime counters. On those builds, when MicroPython
+exposes its asyncio I/O queue, the footer instead estimates **Event loop
+busy** from time outside blocking I/O waits. This includes flash writes
+and scheduling delays and cannot measure total chip utilization.
+Peak loop delay shows how far the
+slowest game loop tick ran past its 200 ms interval in that window.
+A large delay can also come from blocking work such as a flash write.
+Chip shows the internal temperature in °C when available. The Linux
+simulator omits board readings.
+
+Both mine gauges show the latest confirmed progress. At 2.89 km/h
+and 2% incline, each new pad second advances a level 1 mine by about
+9.63 percentage points. The footer lets you
+compare the last pad packet age, the size and age of the latest distance
+increase, and the time between dashboard updates. Ages are measured on
+the board when it takes the snapshot.
 
 ### Checking flash usage
 
@@ -371,7 +392,7 @@ The app does not write BLE recordings or logs to the board.
 - power.py groups connected belts and reconciles assignments after edits.
 - factory.py contains RULES, the flag decoder, session logic and save format.
   Missing fields retain their previous values. A decreasing distance during a connection starts
-  a new walk. The first distance after connecting earns nothing.
+  a new walk. The first distance after connecting sets the stats baseline.
 - inputs.py feeds packets from the simulator, recording or BLE.
 - main.py serves assets and JSON. Inspect GET /api/state for raw distance,
   elapsed seconds and tail_hex. All prices and the coins balance are integers
