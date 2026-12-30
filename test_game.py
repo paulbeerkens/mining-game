@@ -295,7 +295,7 @@ class Tests(unittest.TestCase):
         self.assertIn('iron_mining',g.stock['tech'])
         g.configure(30,uid,'belt0')
         self.cell(30)['iron'] = 50
-        g.advance(160900)
+        g.advance(econ.RESEARCH['belt0']['distance']*100)
         g.buy(29,'E',0)
         with self.assertRaises(ValueError):
             g.buy(29,'E',1)
@@ -354,6 +354,7 @@ class Tests(unittest.TestCase):
         g = self.g
         g.add_funds(100000)
         g.build(30,'R','.')
+        g.buy(30,'R',0)
         g.stock['tech'] = ['power2','power3','power4','power5']
         with self.assertRaisesRegex(ValueError, 'prerequisites'):
             g.configure(30,self.cell(30)['uid'],'power6')
@@ -367,11 +368,11 @@ class Tests(unittest.TestCase):
         lab['copper_bar'] = 2
         target = econ.RESEARCH['power6']['distance']*100
         g.advance(target)
-        self.assertEqual(lab['progress'], target*4//1000)
+        self.assertEqual(lab['progress'], (target*2+999)//1000)
         self.assertEqual((lab['iron_bar'],lab['copper_bar']), (15,0))
         lab['copper_bar'] = 5
         g.advance(target)
-        self.assertEqual(lab['progress'], target//100)
+        self.assertEqual(lab['progress'], target//200)
         self.assertEqual((lab['iron_bar'],lab['copper_bar']), (0,2))
 
     def test_chest_neighbor_limit_on_build_and_move(self):
@@ -457,17 +458,47 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.cell(52)['progress'], 1000)
         self.assertEqual(self.cell(53)['iron_bar'], 0)
         g.move(40, 42, 'B')
-        self.walk(20)
-        self.assertEqual(self.cell(52)['progress'], 3000)
+        self.walk(30)
+        self.assertEqual(self.cell(52)['progress'], 4000)
         view = g.snapshot(0)['factory']['cells']['52']
         self.assertEqual(view['iron_bar'], 100)
         self.assertEqual(view['nearby'], {'iron_bar':99})
         g.move(42, 40, 'B')
-        g.advance(econ.RESEARCH['copper_mining']['distance']*100-3000)
+        g.advance(econ.RESEARCH['copper_mining']['distance']*100-4000)
         self.assertIn('copper_mining', g.stock['tech'])
         self.assertEqual(self.cell(52)['iron_bar'], 0)
         self.assertEqual(sum(self.cell(i)['iron_bar'] for i in (51,53,40)), 50)
         self.assertEqual(self.cell(41)['iron_bar'], 100)  # Diagonal
+
+    def test_lab_overflow_blocks_belt_until_research_makes_room(self):
+        g = self.g
+        g.add_funds(100000)
+        g.build(29,'E','.')
+        g.build(30,'R','.')
+        uid = self.cell(30)['uid']
+        g.configure(30,uid,'iron_mining')
+        self.cell(30)['coal'] = 10
+        self.cell(28)['coal'] = 2
+        self.power(29)
+        g.configure(30,uid,'overflow_off')
+        g = Game(Store(self.path))
+        belt, lab = g.stock['cells']['29'], g.stock['cells']['30']
+        before = g.stock['coins']
+        g.advance(2000)
+        self.assertEqual((belt['cargo'],belt['progress'],belt['delivered']),('coal',500,0))
+        self.assertEqual((lab['coal'],lab['sold'],g.stock['coins']),(10,0,before))
+        g.stock['tech'].append('power2')
+        g.assign(g.units[30],True)
+        g.advance(3219)
+        self.assertEqual((lab['coal'],lab['progress'],belt['delivered']),(10,3219,1))
+        g.advance(500)
+        self.assertEqual(belt['cargo'],'coal')
+        g.configure(30,uid,'overflow_on')
+        g.advance(1)
+        lab = g.stock['cells']['30']
+        self.assertEqual((lab['project'],lab['progress']),('iron_mining',3720))
+        self.assertEqual((belt['cargo'],belt['delivered'],lab['sold']),('',2,1))
+        self.assertEqual(g.stock['coins']-before,econ.overflow_price('coal'))
 
     def test_lab_type_limit_and_sale(self):
         g = self.g
@@ -506,6 +537,36 @@ class Tests(unittest.TestCase):
         self.assertEqual(view['capacity'],10000)
         self.assertIsNone(view['price'])
         self.assertEqual(Game(Store(self.path)).stock,g.stock)
+
+    def test_power_research_at_reference_pace_with_small_lab(self):
+        g = self.g
+        g.add_funds(100000)
+        g.build(30,'R','.')
+        g.buy(30,'R',0)
+        g.stock['tech'] = [k for k in econ.RESEARCH if not k.startswith('power')]
+        self.power(30)
+        for tier, hours in enumerate((2,6,12,20,30,42,56),2):
+            key = 'power'+str(tier)
+            project = econ.RESEARCH[key]
+            target = round(hours*1609.344*1.6*1.2)
+            self.assertEqual(project['distance'],target)
+            g.configure(30,self.cell(30)['uid'],key)
+            lab = self.cell(30)
+            remaining = project['inputs'].copy()
+            while any(remaining.values()):
+                before = lab['progress']
+                for item, count in remaining.items():
+                    amount = min(count,100-lab.get(item,0))
+                    for _ in range(amount):
+                        self.assertTrue(g.deliver(g.stock,lab,item))
+                    remaining[item] -= amount
+                g.advance(target*100-before)
+                if any(remaining.values()):
+                    self.assertGreater(lab['progress'],before)
+                    self.assertEqual(g.slots(),tier-1)
+            self.assertEqual(g.slots(),tier)
+            self.assertEqual(lab['sold'],0)
+            self.assertFalse(any(lab.get(k,0) for k in remaining))
 
     def test_all_research_projects_and_recipes(self):
         g = self.g
@@ -971,22 +1032,25 @@ class Tests(unittest.TestCase):
         g.move(30,57,'R')
         g.buy(33,'B',0)
         g.configure(57,uid,'power2')
-        for batch in range(2):
+        for batch, amount in enumerate((100,100,50)):
             self.power(21)
-            self.walk(1000)
+            self.walk(amount*10)
             self.power(45)
-            self.walk(500)
-            self.assertEqual(self.cell(57)['iron'],100)
+            self.walk(amount*5)
+            self.assertEqual(self.cell(57)['iron'],amount)
             self.power(57)
-            self.walk(1000)
-            self.walk(610 if batch == 0 else 609)
-            if batch == 0:
-                self.assertEqual(self.cell(57)['progress'],160950)
+            if batch < 2:
+                for metres in (1000,1000,472):
+                    self.walk(metres)
+                self.assertEqual(self.cell(57)['progress'],247200*(batch+1))
                 self.assertEqual(self.cell(57)['iron'],0)
+            else:
+                self.walk(1000)
+                self.walk(235)
         self.assertEqual(g.slots(),1)
         self.walk(1)
         self.assertEqual(g.slots(),2)
-        self.assertEqual(g.session,17939)
+        self.assertEqual(g.session,21649)
         self.power(16)
         self.assertEqual(len(g.stock['power']),2)
         self.assertEqual(Game(Store(self.path)).slots(),2)

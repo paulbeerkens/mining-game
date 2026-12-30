@@ -7,7 +7,7 @@ python3 main.py
 ```
 
 Open **http://127.0.0.1:8000/**. No packages or build step are required.
-Set the speed slider to 1 mph and incline to 0%. Choose **Prices** beside
+Set the simulator speed to 1.6 mph and incline to 2%. Choose **Prices** beside
 the balance to compare full shop prices and chest overflow payments.
 
 ### First walk through Power II
@@ -19,27 +19,32 @@ and press **P** or use the large power button in the inspector.
 Transferring your only slot pauses the previous unit, including its partial
 work. Chests and shops are passive. A lab can receive supplies without power.
 
-This route uses 1 mph, level ground, first-tier storage upgrades and no manual chest sales.
+This route uses 1.6 mph, 2% incline, first-tier storage upgrades and no manual chest sales.
 Stop between steps to rearrange buildings without advancing the simulation.
-Times are cumulative, rounded to the nearest minute.
+Times are cumulative, rounded to the nearest minute. At 2% incline each
+metre walked earns 1.2 production metres. The distances below are production
+metres, so the final milestone takes about 18.04 km of actual walking.
 
-| Distance | Time | What to do |
+| Production distance | Time | What to do |
 |---:|---:|---|
 | 0 m | 0:00 | Leave the coal mine at E2 powered. |
-| 160 m | 0:06 | E3 fills with 16 coal. Overflow pays $0.0001 per coal. |
-| 660 m | 0:25 | Spend $0.005 to expand E3 to 100 slots. |
-| 3,000 m | 1:52 | Place a $0.015 eastbound wooden belt at F3. Keep mining. |
-| 6,500 m | 4:02 | Buy a $0.035 shop at G3. Switch power to F3. |
-| 7,000 m | 4:21 | After 100 sales, move the shop to H3. Select **Lab** ($0.050) and click G3. Expand the lab to 100 per type. Choose **Research → Iron mining** and power E2. |
-| 8,000 m | 4:58 | Power F3 to deliver 100 coal to the lab. |
-| 8,500 m | 5:17 | Power G3. Iron mining takes 3,219 research meters. |
-| 11,719 m | 7:17 | Iron at J2 unlocks. Build a chest at J3, expand it to 100 slots and place a southbound belt at J4. Move the lab to J5, choose **Power II** and power J2. |
-| 12,719 m | 7:54 | Power J4 to deliver 100 iron ore. |
-| 13,219 m | 8:13 | Power the lab until it runs out of ore at 50%. |
-| 14,829 m | 9:13 | Power J2 to mine another 100 iron ore. |
-| 15,829 m | 9:50 | Power J4 to deliver the second load. |
-| 16,329 m | 10:09 | Power the lab to finish the remaining 1,609.5 research meters. |
-| 17,939 m | 11:09 | Power II completes. Release the lab slot and power two units at once. |
+| 160 m | 0:03 | E3 fills with 16 coal. Overflow pays $0.0001 per coal. |
+| 660 m | 0:13 | Spend $0.005 to expand E3 to 100 slots. |
+| 3,000 m | 0:58 | Place a $0.015 eastbound wooden belt at F3. Keep mining. |
+| 6,500 m | 2:06 | Buy a $0.035 shop at G3. Switch power to F3. |
+| 7,000 m | 2:16 | After 100 sales, move the shop to H3. Select **Lab** ($0.050) and click G3. Expand the lab to 100 per type. Choose **Research → Iron mining** and power E2. |
+| 8,000 m | 2:35 | Power F3 to deliver 100 coal to the lab. |
+| 8,500 m | 2:45 | Power G3. Iron mining takes 3,219 research meters. |
+| 11,719 m | 3:48 | Iron at J2 unlocks. Build a chest at J3, expand it to 100 slots and place a southbound belt at J4. Move the lab to J5, choose **Power II** and power J2. |
+| 12,719 m | 4:07 | Power J4 to deliver 100 iron ore. |
+| 13,219 m | 4:17 | Power the lab until it runs out of ore at 40%. |
+| 15,691 m | 5:05 | Power J2 to mine another 100 iron ore. |
+| 16,691 m | 5:24 | Power J4 to deliver the second load. |
+| 17,191 m | 5:34 | Power the lab to reach 80%. |
+| 19,663 m | 6:22 | Power J2 to mine the final 50 iron ore. |
+| 20,163 m | 6:32 | Power J4 to deliver the last load. |
+| 20,413 m | 6:36 | Power the lab to finish the remaining 1,236 research metres. |
+| 21,649 m | 7:00 | Power II completes. Release the lab slot and power two units at once. |
 
 The teal mine at B5 is copper. Inspect it for the required research.
 **Debug funds**, **Power slots** and **+32.8 ft** can speed up testing.
@@ -70,18 +75,18 @@ warning. Changing the layout or switching power gives you another minute.
 ### Power research supplies
 
 Each project requires the preceding power tier. Power II starts after iron mining.
-Times assume 1 mph on level ground with continuous power and supplies.
+Times assume 1.6 mph at 2% incline with continuous power and supplies.
 Capacity is per material. Smaller labs can finish the same projects in batches.
 
 | Project | Supplies | Hours | Lab capacity for one load |
 |---|---|---:|---:|
-| Power II | 200 iron ore | 2 | 250 |
-| Power III | 500 coal | 6 | 500 |
-| Power IV | 1,000 iron ore | 12 | 1,000 |
-| Power V | 2,000 iron bars | 20 | 2,500 |
-| Power VI | 2,500 iron bars + 500 copper bars | 30 | 2,500 |
-| Power VII | 5,000 iron bars + 1,000 copper bars | 42 | 5,000 |
-| Power VIII | 10,000 iron bars + 2,500 wire | 56 | 10,000 |
+| Power II | 250 iron ore | 2 | 250 |
+| Power III | 1,000 coal | 6 | 1,000 |
+| Power IV | 2,000 iron ore | 12 | 2,500 |
+| Power V | 3,000 iron bars | 20 | 5,000 |
+| Power VI | 5,000 iron bars + 1,000 copper bars | 30 | 5,000 |
+| Power VII | 7,500 iron bars + 2,500 copper bars | 42 | 10,000 |
+| Power VIII | 10,000 iron bars + 5,000 wire | 56 | 10,000 |
 
 ### Supply the lab with one power slot
 
@@ -98,7 +103,9 @@ covering the smallest share limits progress. The inspector shows materials
 used and the percentage reachable with current supplies. Switching projects
 or ending a walk preserves progress.
 
-The flask fills as research progresses and shows a percentage. **IDLE**
+The flask fills as research progresses and shows a percentage. Bubbles and
+teal lights rise while a powered, supplied lab is researching during a walk.
+**IDLE**
 means no project is selected. An empty **0%** flask means the selected
 project has no progress. A red **!** means no matching supplies are
 available. An amber **!** means more supplies or a free material slot
@@ -107,8 +114,10 @@ is needed. The fill level stays visible when research pauses.
 The tile shows two material counts, such as **71 C** and **10 Fe**.
 Each type has its own 10-item starting buffer. Inspect the lab to see exact stock,
 nearby supplies and progress. **Sell material** clears one type at overflow
-prices. Powered belts can deliver even when the lab is off. Full buffers sell
-surplus at 10% of shop value. A third type waits on its belt.
+prices. Powered belts can deliver even when the lab is off. **Sell overflow** defaults
+to **On**, selling surplus at 10% of shop value. Switch it **Off** in the
+lab inspector to hold incoming items on their belts until the lab has room.
+The setting persists across reloads. A third type always waits on its belt.
 
 Only edge-adjacent chests supply the powered lab. It draws the selected
 ingredients up to the amount needed or the buffer limit. For example, a
@@ -450,7 +459,7 @@ The app does not write BLE recordings or logs to the board.
   POST /api/efficiency takes pos, uid and the current zero-based speed level as level.
   GET /api/catalog lists recipes, research and costs. POST /api/configure
   takes pos, building uid and choice (project key, empty string to pause
-  research, or recipe key). POST /api/power accepts uid (the cell's unit
+  research, lab setting `overflow_on` or `overflow_off`, or recipe key). POST /api/power accepts uid (the cell's unit
   field), on (boolean) and optional replace (another unit id). Debug-only
   POST /api/slots takes count or null to reset. POST /api/gold takes count
   and previous (current gold bar count). POST /api/walk takes `{}`.

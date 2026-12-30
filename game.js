@@ -491,7 +491,7 @@ function inspector(){
   const gauge=$('gauge'),buy=$('buy')
   const empty=$('empty')
   gauge.hidden=buy.hidden=empty.hidden=true
-  $('efficiency').hidden=$('togglePower').hidden=$('configure').hidden=true
+  $('labOverflow').hidden=$('efficiency').hidden=$('togglePower').hidden=$('configure').hidden=true
   $('location').textContent=i<0?'Inspect':String.fromCharCode(65+i%12)+(1+Math.floor(i/12))
   let title='Select a square',summary='',info='',action=''
   if(t==='.')title='Empty ground'
@@ -536,6 +536,12 @@ function inspector(){
       if(Object.keys(cell.nearby).length)info+=' · Adjacent chests: '+ingredients(cell.nearby)
       info+=' · Overflow and sales '+money(cell.earned)
       if(target){gauge.hidden=false;gauge.max=target;gauge.value=progress}
+      const overflow=$('labOverflow'),selling=cell.sell_overflow??true
+      overflow.hidden=false
+      overflow.textContent='Sell overflow · '+(selling?'On':'Off')
+      overflow.setAttribute('aria-pressed',String(selling))
+      overflow.onclick=()=>api('configure',{pos:i,uid:cell.uid,choice:selling?'overflow_off':'overflow_on'})
+      if(!selling)info+=' · Full inputs hold deliveries on the belt.'
       option('Research',openResearch)
     }else if(catalog.machines[t]){
       const recipe=catalog.recipes[cell.recipe]
@@ -1063,6 +1069,23 @@ function labSupplies(cell){
 function researchFlask(cell){
   const status=labSupplies(cell),idle=status==='idle'
   const warning=!idle&&status!=='ready'
+  const pad=state.pad
+  const active=status==='ready'&&cell.powered&&cell.progress<cell.target&&
+    pad.status==='connected'&&!pad.stale&&pad.speed_kmh>0&&last-lastUpdate<1500
+  const cycle=(last%1600)/1600
+  if(active){
+    // Twin streams stay visible even before the flask has filled.
+    c.save()
+    c.shadowColor='#47ffe0';c.shadowBlur=5
+    for(const side of [-1,1]){
+      for(let i=0;i<6;i++){
+        const brightness=(cycle+1-i/6)%1
+        c.globalAlpha=.16+.84*(1-brightness)**2
+        box(side*37-2,20-i*8,4,5,'#9effe6')
+      }
+    }
+    c.restore()
+  }
   const rim=idle?'#99acb1':status==='missing'?'#ff7864':warning?'#ffca57':'#ddfff7'
   const fraction=idle?0:Math.min(1,cell.progress/cell.target)
   const surface=24-31*fraction
@@ -1078,11 +1101,15 @@ function researchFlask(cell){
   if(fraction>0){
     box(-26,surface,52,25-surface,warning?'#b97532':'#18a99c')
     box(-26,surface,52,2,warning?'#ffda91':'#8bffda')
-    if(cell.powered&&!warning){
-      for(let j=0;j<4;j++){
-        const y=24-(phase+j*7)%31
-        if(y>surface+2)disc(-15+j*10,y,1.6,'#bcffeb')
-      }
+  }
+  if(active){
+    // Bubbles rise through the neck, underneath the progress text.
+    for(let j=0;j<7;j++){
+      const age=(cycle+j/7)%1
+      const y=24-40*age
+      const x=Math.sin(j*4+age*6)*(3+Math.max(0,y)*.55)
+      c.globalAlpha=Math.min(1,age*8,(1-age)*6)
+      disc(x,y,1.5+j%3*.55,y<surface?'#58ecda':'#cbfff3')
     }
   }
   c.restore()

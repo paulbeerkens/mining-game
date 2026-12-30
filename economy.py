@@ -56,20 +56,27 @@ RECIPE_TECH.update(copper_gear='copper_smelting', copper_toy='copper_smelting',
 INPUT_TECH = dict(iron='iron_mining', iron_bar='iron_mining', gear='iron_mining',
                   copper='copper_mining', copper_bar='copper_smelting',
                   steel_bar='steelmaking', wire='wire_making', motor='motors')
+# Power hours are measured at the reference pace. Other tracks scale
+# their original 1 mph distances independently of the player's pace.
+REFERENCE_SPEED_MPH = 1.6
+REFERENCE_INCLINE = 2.0
+POWER_SCALE = REFERENCE_SPEED_MPH * (1 + REFERENCE_INCLINE / 10)
+STORAGE_SCALE = 1.25
+INDUSTRY_SCALE = 1.5
 RESEARCH = {}
 
 
-def project(key, name, minutes, inputs, requires=()):
+def project(key, name, minutes, inputs, requires=(), scale=INDUSTRY_SCALE):
     for item in inputs:
         tech = INPUT_TECH.get(item)
         if tech and tech not in requires:
             requires += (tech,)
-    # Round to a whole production metre at 1 mph.
-    RESEARCH[key] = dict(name=name, distance=round(minutes * 1609.344 / 60),
+    # Store whole production metres. The simulation already applies incline.
+    RESEARCH[key] = dict(name=name, distance=round(minutes * 1609.344 * scale / 60),
                          inputs=inputs, requires=requires)
 
 
-project('iron_mining', 'Iron mining', 120, dict(coal=100))
+project('iron_mining', 'Iron mining', 120, dict(coal=100), scale=1)
 project('copper_mining', 'Copper mining', 240, dict(iron_bar=250), ('iron_mining',))
 project('copper_smelting', 'Copper smelting', 120, dict(copper=100), ('copper_mining',))
 project('steelmaking', 'Steelmaking', 120, dict(iron_bar=100), ('iron_mining',))
@@ -77,11 +84,11 @@ project('wire_making', 'Wire manufacturing', 120, dict(copper_bar=100), ('copper
 project('motors', 'Motor manufacturing', 240, dict(gear=100, wire=100),
         ('wire_making', 'steelmaking'))
 for i, (hours, inputs) in enumerate((
-        (2, dict(iron=200)), (6, dict(coal=500)), (12, dict(iron=1000)),
-        (20, dict(iron_bar=2000)), (30, dict(iron_bar=2500, copper_bar=500)),
-        (42, dict(iron_bar=5000, copper_bar=1000)), (56, dict(iron_bar=10000, wire=2500)))):
+        (2, dict(iron=250)), (6, dict(coal=1000)), (12, dict(iron=2000)),
+        (20, dict(iron_bar=3000)), (30, dict(iron_bar=5000, copper_bar=1000)),
+        (42, dict(iron_bar=7500, copper_bar=2500)), (56, dict(iron_bar=10000, wire=5000)))):
     project('power'+str(i+2), 'Power '+('II','III','IV','V','VI','VII','VIII')[i],
-            hours*60, inputs, ('power'+str(i+1) if i else 'iron_mining',))
+            hours*60, inputs, ('power'+str(i+1) if i else 'iron_mining',), scale=POWER_SCALE)
 for i, inputs in enumerate((dict(iron=50), dict(iron_bar=100), dict(steel_bar=250))):
     project('belt'+str(i), MATERIALS[i+1]+' conveyors', 60*(2**i), inputs,
             ('belt'+str(i-1) if i else 'iron_mining',))
@@ -89,14 +96,14 @@ for key, title, hours, amounts in (
         ('chest','Chest',(1,2,3,4,6),(100,100,250,500,1000)),
         ('forge','Machine and lab',(2,3,4,6,8),(100,250,500,1000,2500))):
     project(key+'0', title+' capacity 250', 30*hours[0],
-            {'iron' if key == 'chest' else 'iron_bar': 50}, ('iron_mining',))
+            {'iron' if key == 'chest' else 'iron_bar': 50}, ('iron_mining',), scale=STORAGE_SCALE)
     for i in range(1,6):
         material = 'iron' if key == 'chest' and i == 1 else 'iron_bar'
         project(key+str(i), title+' capacity '+str(CHEST_CAPACITIES[i+2]),
                 60*hours[i-1], {material: amounts[i-1]},
-                (key+str(i-1),))
+                (key+str(i-1),), scale=STORAGE_SCALE)
 
-project('splitter', 'Belt splitter', 30, dict(iron_bar=25))
+project('splitter', 'Belt splitter', 30, dict(iron_bar=25), scale=1)
 EFFICIENCY = dict(C='mine', I='mine', U='mine', F='smelting', A='assembly')
 for branch, title in (('mine', 'Mine'), ('smelting', 'Forge'), ('assembly', 'Factory')):
     for level, (item, amount) in enumerate((

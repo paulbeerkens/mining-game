@@ -287,6 +287,8 @@ def validate(s):
         elif tile == 'R':
             if cell['level'] >= len(econ.FORGE_CAPACITIES):
                 raise ValueError('Bad lab level')
+            if type(cell.get('sell_overflow', True)) != bool:
+                raise ValueError('Bad lab overflow setting')
             name = cell['project']
             if (not name and cell['progress']) or (name and (
                     name not in econ.RESEARCH or name in s['tech'] or
@@ -715,7 +717,9 @@ class Game:
             raise ValueError('Select the building again')
         cell = cell.copy()
         tile = updated['tiles'][pos]
-        if tile == 'R':
+        if tile == 'R' and choice in ('overflow_on', 'overflow_off'):
+            cell['sell_overflow'] = choice == 'overflow_on'
+        elif tile == 'R':
             if choice and (choice not in econ.RESEARCH or choice in updated['tech'] or
                            any(k not in updated['tech'] for k in econ.RESEARCH[choice]['requires'])):
                 raise ValueError('Research prerequisites first')
@@ -784,6 +788,8 @@ class Game:
             if dest.get(resource, 0) < limit:
                 dest[resource] = dest.get(resource, 0) + 1
                 return True
+            if 'project' in dest and not dest.get('sell_overflow', True):
+                return False  # Keep the item on the belt until this input has room.
             price = econ.overflow_price(resource)
         elif 'coal' in dest:
             if chest_material(dest) not in ('', resource):

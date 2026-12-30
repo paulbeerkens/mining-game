@@ -39,7 +39,8 @@ Reducing capacity releases the newest assignments first.
 ## Research and progression
 
 One lab costs $0.050 and holds two types with 10 items per type initially.
-Its tile shows compact counts. Full buffers sell surplus at overflow prices.
+Its tile shows compact counts. Full buffers sell surplus at overflow prices
+by default. Turning off lab overflow sales blocks incoming belts until space opens.
 A third material waits for space. Players can sell either stored type.
 Powered belts can supply an unpowered lab. While walking, a powered lab
 also draws project materials from edge-adjacent chests. Each production
@@ -57,9 +58,14 @@ Completed projects are permanent.
 | Lab | After selling the first full chest | 7,000 m |
 | Start iron mining research | Deliver 100 coal | 8,500 m |
 | Unlock iron | 3,219 research meters | 11,719 m |
-| Power II | Deliver two loads of 100 iron ore, earn 3,219 research meters | 17,939 m |
+| Power II | Deliver 250 iron ore, earn 6,180 research meters | 21,649 m |
 
 The README gives the exact route. Research replaces the cash iron unlock.
+Power research uses 1.6 mph and 2% incline as its reference pace (1.92×
+the original production rate). Relative to the original distances, storage
+uses 1.25× and industry, efficiency and conveyor tiers use 1.5×.
+Iron mining and the splitter retain their original distances.
+
 Power II requires iron mining. Later projects provide up to eight slots.
 Conveyor materials require research and a purchase for each upgraded tile.
 Chests start at 16 items, one per icon slot. Machines and labs start at 10 per input. The first
