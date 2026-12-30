@@ -355,6 +355,9 @@ class Tests(unittest.TestCase):
         g.add_funds(100000)
         g.build(30,'R','.')
         g.stock['tech'] = ['power2','power3','power4','power5']
+        with self.assertRaisesRegex(ValueError, 'prerequisites'):
+            g.configure(30,self.cell(30)['uid'],'power6')
+        g.stock['tech'].extend(['iron_mining','copper_mining','copper_smelting'])
         g.configure(30,self.cell(30)['uid'],'power6')
         self.power(30)
         lab = self.cell(30)
@@ -362,13 +365,13 @@ class Tests(unittest.TestCase):
         self.walk(100)
         self.assertEqual(lab['progress'],0)
         lab['copper_bar'] = 2
-        self.walk(500)
         target = econ.RESEARCH['power6']['distance']*100
-        self.assertEqual(lab['progress'], target*4//100)
+        g.advance(target)
+        self.assertEqual(lab['progress'], target*4//1000)
         self.assertEqual((lab['iron_bar'],lab['copper_bar']), (15,0))
         lab['copper_bar'] = 5
-        self.walk(500)
-        self.assertEqual(lab['progress'], target//10)
+        g.advance(target)
+        self.assertEqual(lab['progress'], target//100)
         self.assertEqual((lab['iron_bar'],lab['copper_bar']), (0,2))
 
     def test_chest_neighbor_limit_on_build_and_move(self):
@@ -506,12 +509,12 @@ class Tests(unittest.TestCase):
 
     def test_all_research_projects_and_recipes(self):
         g = self.g
-        g.stock['coins'] = 10000000
+        g.stock['coins'] = 50000000
         g.build(52,'R','.')
         uid = self.cell(52)['uid']
         self.power(52)
         # Prioritize forge/lab storage before projects requiring larger supplies.
-        order = ['iron_mining','forge0','forge1','forge2','forge3']
+        order = ['iron_mining','forge0','forge1','forge2','forge3','forge4','forge5']
         order.extend(k for k in econ.RESEARCH if k not in order)
         for name in order:
             project = econ.RESEARCH[name]
@@ -968,16 +971,22 @@ class Tests(unittest.TestCase):
         g.move(30,57,'R')
         g.buy(33,'B',0)
         g.configure(57,uid,'power2')
-        self.power(21)
-        self.walk(500)
-        self.power(45)
-        self.walk(250)
-        self.power(57)
-        self.walk(401)
+        for batch in range(2):
+            self.power(21)
+            self.walk(1000)
+            self.power(45)
+            self.walk(500)
+            self.assertEqual(self.cell(57)['iron'],100)
+            self.power(57)
+            self.walk(1000)
+            self.walk(610 if batch == 0 else 609)
+            if batch == 0:
+                self.assertEqual(self.cell(57)['progress'],160950)
+                self.assertEqual(self.cell(57)['iron'],0)
         self.assertEqual(g.slots(),1)
         self.walk(1)
         self.assertEqual(g.slots(),2)
-        self.assertEqual(g.session,12871)
+        self.assertEqual(g.session,17939)
         self.power(16)
         self.assertEqual(len(g.stock['power']),2)
         self.assertEqual(Game(Store(self.path)).slots(),2)
@@ -1226,7 +1235,98 @@ class Tests(unittest.TestCase):
         else:
             self.fail('Shop never affordable')
 
+    def test_efficiency_gates_and_independent_storage(self):
+        g = self.g
+        g.stock['coins'] = 4000000
+        g.buy(16,'C',0)
+        with self.assertRaisesRegex(ValueError,'Mine efficiency'):
+            g.buy(16,'C',1)
+        g.stock['tech'].extend(['iron_mining','mine3'])
+        g.buy(16,'C',1)
+        for pos,tile,branch in [(52,'F','smelting'),(53,'A','assembly')]:
+            g.build(pos,tile,'.')
+            uid = self.cell(pos)['uid']
+            g.buy_efficiency(pos,uid,0)
+            with self.assertRaisesRegex(ValueError,'efficiency'):
+                g.buy_efficiency(pos,uid,1)
+            g.stock['tech'].append(branch+'3')
+            g.buy_efficiency(pos,uid,1)
+            self.assertEqual(self.cell(pos)['level'],0)
+            self.assertEqual(self.cell(pos)['efficiency'],2)
+            self.assertIn(branch+'3',econ.RESEARCH[branch+'4']['requires'])
+            before = g.stock['coins']
+            g.buy_efficiency(pos,uid,1)
+            self.assertEqual(before,g.stock['coins'])
+            g.build(pos,'.',tile)
+            self.assertEqual(g.stock['coins']-before,
+                             (econ.BUILD_COSTS['forge' if tile=='F' else 'assembly_machine']
+                              + sum(econ.MINE_UPGRADES[:2]))*90//100)
+
+    def test_processor_speed_and_toy_sales(self):
+        self.developed()
+        g = self.g
+        g.stock['coins'] = 4000000
+        for pos,tile in [(52,'F'),(53,'B'),(56,'A'),(57,'E'),(58,'$')]:
+            g.build(pos,tile,'.')
+        self.power(52,56,57)
+        for pos in (52,56):
+            g.buy_efficiency(pos,self.cell(pos)['uid'],0)
+        g.configure(56,self.cell(56)['uid'],'steel_toy')
+        self.cell(52).update(iron=3,coal=3)
+        self.cell(56)['steel_gear'] = 6
+        self.walk(20)
+        self.assertEqual(self.cell(53)['iron_bar'],3)
+        self.assertEqual(self.cell(56)['bars'],3)
+        self.walk(5)
+        self.assertEqual(self.cell(58)['earned'],3*econ.PRICES['steel_toy'])
+
+    def test_splitter_placement_rotation_and_reload(self):
+        self.developed()
+        g = self.g
+        g.stock['coins'] = 2999
+        with self.assertRaisesRegex(ValueError,'Insufficient funds'):
+            g.build(29,'E','.',splitter=True)
+        g.stock['coins'] = 3000
+        g.build(29,'E','.',splitter=True)
+        g.build(29,'S','E')
+        g.move(29,30,'S')
+        saved = Game(Store(self.path))
+        self.assertTrue(saved.stock['cells']['30']['splitter'])
+        self.assertEqual(saved.stock['coins'],0)
+        saved.build(30,'.','S')
+        self.assertEqual(saved.stock['coins'],2700)
+
+    def test_splitter_fairness_blockage_and_power(self):
+        g = self.g
+        g.add_funds(100000)
+        with self.assertRaisesRegex(ValueError,'splitter'):
+            g.build(29,'E','.',splitter=True)
+        self.developed()
+        before = g.stock['coins']
+        g.build(29,'E','.',splitter=True)
+        self.assertEqual(before-g.stock['coins'],3000)
+        for pos,tile in [(30,'E'),(31,'$'),(41,'S'),(53,'$')]:
+            g.build(pos,tile,'.')
+        self.power(29)
+        self.assertEqual(g.units[41],g.units[29])
+        self.cell(28)['coal'] = 16
+        g.assign(g.units[16],False)
+        self.walk(45)
+        self.assertEqual([self.cell(i)['sold'] for i in (31,53)],[4,4])
+        g.build(53,'.','$')
+        self.walk(40)
+        self.assertEqual(self.cell(41)['cargo'],'coal')
+        self.assertEqual(self.cell(31)['sold'],11)
+        before = g.stock['coins']
+        g.build(29,'.','E')
+        self.assertEqual(g.stock['coins']-before,2700)
+        g.build(29,'E','.')
+        with self.assertRaisesRegex(ValueError,'Unknown recipe'):
+            g.configure(29,self.cell(29)['uid'],'splitter')
+        self.assertNotEqual(g.units[41],g.units[29])
+
     def test_all_mine_rates(self):
+        self.developed()
         g = self.g
         g.stock['coins'] = 200000000
         for level, expected in enumerate((10, 15, 20, 30, 40, 60, 80, 120, 160, 240)):
@@ -1357,7 +1457,7 @@ class Tests(unittest.TestCase):
         self.assertFalse(g.deliver(g.stock, self.cell(28), 'coal'))
         before = g.stock['coins']
         g.empty_chest(28, 1)
-        self.assertEqual(g.stock['coins'] - before, 1500)
+        self.assertEqual(g.stock['coins'] - before, 2000)
 
     def test_timed_work_with_coarse_distance(self):
         import struct

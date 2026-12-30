@@ -57,7 +57,7 @@ Completed projects are permanent.
 | Lab | After selling the first full chest | 7,000 m |
 | Start iron mining research | Deliver 100 coal | 8,500 m |
 | Unlock iron | 3,219 research meters | 11,719 m |
-| Power II | Deliver 50 iron ore, earn 402 research meters | 12,871 m |
+| Power II | Deliver two loads of 100 iron ore, earn 3,219 research meters | 17,939 m |
 
 The README gives the exact route. Research replaces the cash iron unlock.
 Power II requires iron mining. Later projects provide up to eight slots.
@@ -70,8 +70,11 @@ machine/lab technologies unlock 250, 500, 1,000,
 ## Industry and victory
 
 Coal fuels both iron and copper smelting. A steel furnace combines iron
-bars and coal. Factories make gears, copper wire and motors. See economy.py
-for all requirements and prices. Each batch takes 10 production metres.
+bars and coal. Factories make iron, copper and steel gears and toys, copper wire and motors. See economy.py
+for all requirements and prices. Each batch starts at 10 production metres.
+Mines, forges and factories can buy level 2 efficiency directly. Levels
+3–10 require sequential research for each building type. Researching
+the splitter enables round-robin distribution to outward conveyor branches.
 Inputs can arrive without power and excess sells at overflow prices.
 A chest can share an edge with at most one mine, shop, lab, production
 machine or warehouse in total. Diagonals and other chests do not count.

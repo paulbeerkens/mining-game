@@ -228,7 +228,11 @@ def upgrade_price(tile, cell):
 
 
 def refund(tile, cell):
-    value = cost(tile) + sum(upgrades(tile)[:cell.get('level', 0)])
+    # Legacy splitters were enabled on ordinary belts at no extra cost.
+    base = econ.BUILD_COSTS['splitter'] if cell.get('paid_splitter') else cost(tile)
+    value = base + sum(upgrades(tile)[:cell.get('level', 0)])
+    if tile in 'FA':
+        value += sum(econ.MINE_UPGRADES[:cell.get('efficiency', 0)])
     return value * econ.REFUND_PERCENT // 100
 
 
@@ -289,6 +293,9 @@ def validate(s):
                     cell['progress'] >= econ.RESEARCH[name]['distance']*100)):
                 raise ValueError('Bad project')
         elif tile in econ.MACHINES:
+            speed = cell.get('efficiency', 0)
+            if type(speed) != int or not 0 <= speed < len(econ.MINE_SPEEDS):
+                raise ValueError('Bad efficiency')
             if cell['recipe'] not in econ.MACHINES[tile]:
                 raise ValueError('Bad recipe')
             if (cell['level'] > len(upgrades(tile)) or
@@ -296,6 +303,10 @@ def validate(s):
                     (cell['progress'] and (cell['ready'] or not processor_loaded(cell)))):
                 raise ValueError('Bad processor')
         elif tile not in '$X':
+            if tile in DIRECTIONS:
+                cursor = cell.get('next_output', 0)
+                if type(cursor) != int or not 0 <= cursor < 3 or type(cell.get('splitter', False)) != bool:
+                    raise ValueError('Bad splitter')
             period = econ.BELT_PERIOD if tile in DIRECTIONS else econ.MINE_PERIOD
             if cell['level'] > len(upgrades(tile)) or cell['progress'] > period:
                 raise ValueError('Bad progress')
@@ -492,12 +503,16 @@ class Game:
         updated['cells'] = self.stock['cells'].copy()
         return updated
 
-    def build(self, pos, tile, previous):
+    def build(self, pos, tile, previous, splitter=False):
         tiles = self.stock['tiles']
         if type(pos) != int or not 0 <= pos < len(tiles) or tiles[pos] in 'CIUX':
             raise ValueError('Mines and the warehouse are fixed')
         if type(tile) != str or len(tile) != 1 or tile not in '.ESWN$BFRTA':
             raise ValueError('Unknown building')
+        if type(splitter) != bool or (splitter and (tile not in DIRECTIONS or previous != '.')):
+            raise ValueError('Place a splitter on an empty square')
+        if splitter and 'splitter' not in self.stock['tech']:
+            raise ValueError('Research belt splitter first')
         if tiles[pos] == tile:
             return
         if tiles[pos] != previous:
@@ -518,10 +533,12 @@ class Game:
             removed = updated['cells'].pop(str(pos))
             updated['coins'] += refund(previous, removed)
         elif not rotating:
-            updated['coins'] -= cost(tile)
+            updated['coins'] -= econ.BUILD_COSTS['splitter'] if splitter else cost(tile)
             updated['serial'] += 1
             updated['cells'][str(pos)] = building(tile)
             updated['cells'][str(pos)]['uid'] = updated['serial']
+            if splitter:
+                updated['cells'][str(pos)].update(splitter=True, paid_splitter=True)
         power.reconcile(self.stock, updated, neighbor)
         if tile != '.':
             # A pending sale cannot pay for the building that triggers it.
@@ -579,6 +596,26 @@ class Game:
         updated['coins'] -= price
         cell['level'] += 1
         cell.pop('legacy_count', None)
+        updated['cells'][str(pos)] = cell
+        self.commit(updated)
+
+    def buy_efficiency(self, pos, uid, level):
+        if type(pos) != int or not 0 <= pos < len(self.stock['tiles']):
+            raise ValueError('Select a machine')
+        tile = self.stock['tiles'][pos]
+        if tile not in 'FA':
+            raise ValueError('Select a forge or factory')
+        updated = self.edit()
+        cell = updated['cells'][str(pos)].copy()
+        if cell['uid'] != uid or level != cell.get('efficiency', 0):
+            return
+        if type(level) != int or level >= len(econ.MINE_UPGRADES):
+            raise ValueError('No efficiency upgrade available')
+        requirement = econ.efficiency_gate(tile, level)
+        if requirement and requirement not in updated['tech']:
+            raise ValueError('Research '+econ.RESEARCH[requirement]['name']+' first')
+        updated['coins'] -= econ.MINE_UPGRADES[level]
+        cell['efficiency'] = level+1
         updated['cells'][str(pos)] = cell
         self.commit(updated)
 
@@ -770,8 +807,9 @@ class Game:
             if tile not in DIRECTIONS or not self.powered(stock, i, units):
                 continue
             d = DIRECTIONS.index(tile)
-            end, start = neighbor(i, d), neighbor(i, (d+2)%4)
-            dest = cells[str(end)] if end >= 0 and tiles[end] not in '.CIUX' else None
+            start = neighbor(i, (d+2)%4)
+            dest = [cells[str(end)] for end in power.belt_exits(tiles, cells, i, neighbor)
+                    if end >= 0 and tiles[end] not in '.CIUX']
             belt = cells[str(i)]
             if outputs is not None and start >= 0 and tiles[start] == 'B':
                 if start not in outputs:
@@ -823,10 +861,17 @@ class Game:
         changed = True
         while changed:
             changed = False
-            for cell, dest in belts:
-                if cell['progress'] == econ.BELT_PERIOD and self.deliver(stock, dest, cell['cargo']):
-                    cell.update(progress=0, cargo='', delivered=cell['delivered']+1)
-                    changed = True
+            for cell, exits in belts:
+                if cell['progress'] != econ.BELT_PERIOD:
+                    continue
+                for offset in range(len(exits)):
+                    index = (cell.get('next_output', 0) + offset) % len(exits)
+                    if self.deliver(stock, exits[index], cell['cargo']):
+                        if cell.get('splitter'):
+                            cell['next_output'] = (index + 1) % len(exits)
+                        cell.update(progress=0, cargo='', delivered=cell['delivered']+1)
+                        changed = True
+                        break
 
             for cell, outputs in processors:
                 if cell['ready']:
@@ -871,7 +916,8 @@ class Game:
                   for c, _, _ in mines]
         clocks.extend((c, econ.BELT_PERIOD, 2 * econ.BELT_SPEEDS[c['level']])
                       for c, _ in belts)
-        clocks.extend((c, econ.FORGE_PERIOD, 2) for c, _ in processors)
+        clocks.extend((c, econ.FORGE_PERIOD, int(2 * econ.MINE_SPEEDS[c.get('efficiency', 0)]))
+                      for c, _ in processors)
         tiles = self.stock['tiles']
         lab = None
         if 'R' in tiles and self.powered(self.stock, tiles.index('R')):
@@ -1047,6 +1093,14 @@ class Game:
                                 nearby[item] = nearby.get(item, 0) + chest[item]
                     cell['nearby'] = nearby
                 else:
+                    if tile in 'FA':
+                        level = cell.get('efficiency', 0)
+                        cell['efficiency'] = level
+                        if level < len(econ.MINE_UPGRADES):
+                            cell['speed_price'] = econ.MINE_UPGRADES[level]
+                            gate = econ.efficiency_gate(tile, level)
+                            if gate and gate not in stock['tech']:
+                                cell['speed_requires'] = gate
                     cell['loaded'] = processor_loaded(cell)
                     cell['target'] = econ.FORGE_PERIOD
                 cell['capacity'] = econ.FORGE_CAPACITIES[cell['level']]

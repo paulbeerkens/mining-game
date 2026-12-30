@@ -1,8 +1,10 @@
 """Factory tuning. Prices are integer units of $0.00001, periods in cm."""
 
 PRICES = dict(coal=100, iron=200, iron_bar=500, steel_bar=2000,
-              copper=300, copper_bar=700, wire=1200, gear=1800, motor=15000)
-BUILD_COSTS = dict(belt=1500, chest=500, shop=3500, research_center=5000,
+              copper=300, copper_bar=700, wire=1200, gear=1800, motor=20000,
+              copper_gear=2400, steel_gear=6000, iron_toy=4500,
+              copper_toy=6000, steel_toy=15000)
+BUILD_COSTS = dict(belt=1500, splitter=3000, chest=500, shop=3500, research_center=5000,
                    forge=145500, steel_furnace=500000,
                    assembly_machine=1000000)
 REFUND_PERCENT = 90
@@ -31,21 +33,37 @@ def overflow_price(resource):
 GOLD_PRICE = 1000000
 GOLD_GOAL = 1000
 MACHINES = {'F': ('iron_bar', 'copper_bar'), 'T': ('steel_bar',),
-            'A': ('gear', 'wire', 'motor')}
+            'A': ('gear', 'iron_toy', 'copper_gear', 'copper_toy',
+                  'steel_gear', 'steel_toy', 'wire', 'motor')}
 RECIPES = {
     'iron_bar': dict(iron=1, coal=1),
     'copper_bar': dict(copper=1, coal=1),
     'steel_bar': dict(iron_bar=2, coal=2),
     'gear': dict(iron_bar=2),
+    'copper_gear': dict(copper_bar=2),
+    'steel_gear': dict(steel_bar=2),
+    'iron_toy': dict(gear=2),
+    'copper_toy': dict(copper_gear=2),
+    'steel_toy': dict(steel_gear=2),
     'wire': dict(copper_bar=1),
     'motor': dict(steel_bar=2, gear=2, wire=2),
 }
 RECIPE_TECH = {'copper_bar': 'copper_smelting', 'wire': 'wire_making',
                'motor': 'motors', 'steel_bar': 'steelmaking'}
+RECIPE_TECH.update(copper_gear='copper_smelting', copper_toy='copper_smelting',
+                   steel_gear='steelmaking', steel_toy='steelmaking')
+# Iron smelting and iron gear assembly are available once iron can be mined.
+INPUT_TECH = dict(iron='iron_mining', iron_bar='iron_mining', gear='iron_mining',
+                  copper='copper_mining', copper_bar='copper_smelting',
+                  steel_bar='steelmaking', wire='wire_making', motor='motors')
 RESEARCH = {}
 
 
 def project(key, name, minutes, inputs, requires=()):
+    for item in inputs:
+        tech = INPUT_TECH.get(item)
+        if tech and tech not in requires:
+            requires += (tech,)
     # Round to a whole production metre at 1 mph.
     RESEARCH[key] = dict(name=name, distance=round(minutes * 1609.344 / 60),
                          inputs=inputs, requires=requires)
@@ -58,12 +76,12 @@ project('steelmaking', 'Steelmaking', 120, dict(iron_bar=100), ('iron_mining',))
 project('wire_making', 'Wire manufacturing', 120, dict(copper_bar=100), ('copper_smelting',))
 project('motors', 'Motor manufacturing', 240, dict(gear=100, wire=100),
         ('wire_making', 'steelmaking'))
-for i, (minutes, inputs) in enumerate((
-        (15, dict(iron=50)), (45, dict(coal=100)), (60, dict(iron=100)),
-        (120, dict(iron_bar=100)), (180, dict(iron_bar=250, copper_bar=50)),
-        (240, dict(iron_bar=500, copper_bar=100)), (360, dict(iron_bar=1000, wire=250)))):
+for i, (hours, inputs) in enumerate((
+        (2, dict(iron=200)), (6, dict(coal=500)), (12, dict(iron=1000)),
+        (20, dict(iron_bar=2000)), (30, dict(iron_bar=2500, copper_bar=500)),
+        (42, dict(iron_bar=5000, copper_bar=1000)), (56, dict(iron_bar=10000, wire=2500)))):
     project('power'+str(i+2), 'Power '+('II','III','IV','V','VI','VII','VIII')[i],
-            minutes, inputs, ('power'+str(i+1) if i else 'iron_mining',))
+            hours*60, inputs, ('power'+str(i+1) if i else 'iron_mining',))
 for i, inputs in enumerate((dict(iron=50), dict(iron_bar=100), dict(steel_bar=250))):
     project('belt'+str(i), MATERIALS[i+1]+' conveyors', 60*(2**i), inputs,
             ('belt'+str(i-1) if i else 'iron_mining',))
@@ -77,3 +95,20 @@ for key, title, hours, amounts in (
         project(key+str(i), title+' capacity '+str(CHEST_CAPACITIES[i+2]),
                 60*hours[i-1], {material: amounts[i-1]},
                 (key+str(i-1),))
+
+project('splitter', 'Belt splitter', 30, dict(iron_bar=25))
+EFFICIENCY = dict(C='mine', I='mine', U='mine', F='smelting', A='assembly')
+for branch, title in (('mine', 'Mine'), ('smelting', 'Forge'), ('assembly', 'Factory')):
+    for level, (item, amount) in enumerate((
+            ('iron', 50), ('iron_bar', 50), ('gear', 25), ('copper_bar', 100),
+            ('wire', 100), ('steel_bar', 100), ('motor', 25), ('motor', 100)), 3):
+        previous = (branch+str(level-1),) if level > 3 else ()
+        project(branch+str(level), title+' efficiency '+str(level)+' · ×'+str(MINE_SPEEDS[level-1]),
+                30*(level-2), {item: amount}, previous)
+
+
+def efficiency_gate(tile, level):
+    # Stored levels are zero-based. The first purchased upgrade is always open.
+    if 0 < level < len(MINE_UPGRADES):
+        return EFFICIENCY[tile]+str(level+2)
+    return ''

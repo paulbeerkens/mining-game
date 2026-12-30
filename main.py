@@ -253,6 +253,8 @@ async def request(reader, writer):
                 game.configure(data.get('pos'), data.get('uid'), data.get('choice'))
             elif path == '/api/gold':
                 game.buy_gold(data.get('count'), data.get('previous'))
+            elif path == '/api/efficiency':
+                game.buy_efficiency(data.get('pos'), data.get('uid'), data.get('level'))
             elif path == '/api/upgrade':
                 game.buy(data.get('pos'), data.get('tile'), data.get('level'), data.get('locked', False))
             elif path == '/api/empty':
@@ -267,7 +269,8 @@ async def request(reader, writer):
             elif path == '/api/move':
                 game.move(data.get('pos'), data.get('dest'), data.get('tile'))
             elif path == '/api/build':
-                game.build(data.get('pos'), data.get('tile'), data.get('previous'))
+                game.build(data.get('pos'), data.get('tile'), data.get('previous'),
+                           data.get('splitter', False))
             elif path == '/api/walk':
                 game.new_walk()
                 game.checkpoint()

@@ -34,9 +34,12 @@ Times are cumulative, rounded to the nearest minute.
 | 8,000 m | 4:58 | Power F3 to deliver 100 coal to the lab. |
 | 8,500 m | 5:17 | Power G3. Iron mining takes 3,219 research meters. |
 | 11,719 m | 7:17 | Iron at J2 unlocks. Build a chest at J3, expand it to 100 slots and place a southbound belt at J4. Move the lab to J5, choose **Power II** and power J2. |
-| 12,219 m | 7:36 | Power J4 to deliver 50 iron ore. |
-| 12,469 m | 7:45 | Power the lab to earn 402 research meters. |
-| 12,871 m | 8:00 | Power II completes. Release the lab slot and power two units at once. |
+| 12,719 m | 7:54 | Power J4 to deliver 100 iron ore. |
+| 13,219 m | 8:13 | Power the lab until it runs out of ore at 50%. |
+| 14,829 m | 9:13 | Power J2 to mine another 100 iron ore. |
+| 15,829 m | 9:50 | Power J4 to deliver the second load. |
+| 16,329 m | 10:09 | Power the lab to finish the remaining 1,609.5 research meters. |
+| 17,939 m | 11:09 | Power II completes. Release the lab slot and power two units at once. |
 
 The teal mine at B5 is copper. Inspect it for the required research.
 **Debug funds**, **Power slots** and **+32.8 ft** can speed up testing.
@@ -63,6 +66,22 @@ warning. Changing the layout or switching power gives you another minute.
   its own technology. Chests start at 16 slots, machines and labs at 10 per input. All expand to 100 for $0.005 without
   research. Later upgrades require chest or shared machine and lab research.
   Pay for upgrades per building.
+
+### Power research supplies
+
+Each project requires the preceding power tier. Power II starts after iron mining.
+Times assume 1 mph on level ground with continuous power and supplies.
+Capacity is per material. Smaller labs can finish the same projects in batches.
+
+| Project | Supplies | Hours | Lab capacity for one load |
+|---|---|---:|---:|
+| Power II | 200 iron ore | 2 | 250 |
+| Power III | 500 coal | 6 | 500 |
+| Power IV | 1,000 iron ore | 12 | 1,000 |
+| Power V | 2,000 iron bars | 20 | 2,500 |
+| Power VI | 2,500 iron bars + 500 copper bars | 30 | 2,500 |
+| Power VII | 5,000 iron bars + 1,000 copper bars | 42 | 5,000 |
+| Power VIII | 10,000 iron bars + 2,500 wire | 56 | 10,000 |
 
 ### Supply the lab with one power slot
 
@@ -162,7 +181,14 @@ and unpowered belts are skipped. The chest stays passive. Each independent
 route still needs its own power slot. Alternate between filling buffers and
 running machines if slots are limited.
 
-Each processor takes 10 production metres per batch. Unpowered machines
+Research **Belt splitter** with 25 iron bars, then select **Splitter**
+beside the belt tool and place it on an empty square for $0.030. Rotate
+with **R**. Place outward belts directly ahead or on either side.
+The splitter cycles through available branches and holds its cargo if all
+are full. Branches share power with the splitter. Dismantling a new
+splitter refunds $0.027 before upgrades.
+
+Each processor starts at 10 production metres per batch. Unpowered machines
 accept ingredients from powered belts. Finished items go to a compatible
 adjacent chest first, then to a powered outward conveyor. Blocked machines
 hold one finished item and pause. Surplus inputs sell at 10% of shop value.
@@ -173,16 +199,29 @@ Inspect a forge or factory and select **Recipe** between batches.
 | Forge | Coal + iron ore | Iron bar |
 | Forge | Coal + copper ore | Copper bar |
 | Steel furnace | 2 iron bars + 2 coal | Steel bar |
-| Factory | 2 iron bars | Gear |
+| Factory | 2 matching iron, copper or steel bars | Matching gear ($0.018, $0.024 or $0.060) |
+| Factory | 2 matching gears | Matching toy car ($0.045, $0.060 or $0.150) |
 | Factory | Copper bar | Copper wire |
-| Factory | 2 steel bars + 2 gears + 2 wire | Motor |
+| Factory | 2 steel bars + 2 iron gears + 2 wire | Motor ($0.200) |
 
 Use **Prices** to compare every product. Gold is only purchased. Inspect
 the warehouse at L7 or click the gold counter. Buy one, ten or the maximum
 affordable number of bars at $10 each. Deposits are permanent. Filling all
 1,000 spaces wins the game and you can continue playing.
 
+Copper smelting unlocks copper gears and toys. Steelmaking unlocks
+their steel counterparts. The original gear is now labeled iron gear.
+
 ### Production and prices
+
+Mines, forges and factories use separate efficiency research tracks.
+Level 2 can be purchased immediately. Research each subsequent level in
+order, then buy the upgrade on each building. Forge and factory speed
+upgrades leave input capacity unchanged. Steel furnaces retain their
+base speed. The research menu highlights current progress and suggests
+an available project based on Power II, saved progress, supplies and distance.
+Grey projects list missing technologies. A project can start before all
+its materials arrive.
 
 Each mine starts at one item per 10 production metres. Depth increases by
 one metre per extracted item. A wooden belt moves one item per 5 production
@@ -399,6 +438,7 @@ The app does not write BLE recordings or logs to the board.
   in $0.00001 units.
   POST /api/move accepts `{"pos":50,"dest":51,"tile":"B"}`.
   POST /api/build accepts e.g. `{"pos":29,"tile":"E","previous":"."}`.
+  Add `"splitter":true` when placing a new splitter.
   Positions start at zero in row-major order. Use E/S/W/N for belts,
   B for a chest, F for a forge, R for a lab, T for a furnace, A for a
   factory, $ for a shop and . to dismantle.
@@ -407,6 +447,7 @@ The app does not write BLE recordings or logs to the board.
   the material key as item, its current amount and the lab uid.
   POST /api/upgrade takes
   `{"pos":28,"tile":"B","level":0}` with the current zero-based level.
+  POST /api/efficiency takes pos, uid and the current zero-based speed level as level.
   GET /api/catalog lists recipes, research and costs. POST /api/configure
   takes pos, building uid and choice (project key, empty string to pause
   research, or recipe key). POST /api/power accepts uid (the cell's unit
